@@ -127,11 +127,19 @@ You can optionally sync them with a server; see `SYNC.md`, plus a reference serv
 - **Load:** results are cached on disk and remote calls are capped per page load (default 25).
 
 ## Build
-Package the extension (everything except `server/` and `tools/`) as an `.xpi`:
+Package the extension (everything except `server/`, `tools/` and `tests/`) as an `.xpi`:
 ```
 zip -r ai-content-badges.xpi manifest.json *.js *.html *.css icons ort lib README.md SYNC.md
 ```
-or `npx web-ext build --ignore-files "server/**" "tools/**"`.
+or `npx web-ext build --ignore-files "server/**" "tools/**" "tests/**"`.
+
+## Tests
+```
+cd tests && npm install && npm test
+```
+Node 20+. Covers `remote.js` (against a local HTTP server), `background.js` in a `vm` context with `fake-indexeddb`
+(migration, remote routing, on-device fallback, cache, per-page limit) and the options page in jsdom.
+The on-device models are stubbed; nothing is downloaded.
 
 `tools/german-model/` holds the conversion script and model card for the German ONNX model. The model file itself is too large for git; it lives on Hugging Face.
 

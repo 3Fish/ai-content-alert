@@ -48,12 +48,14 @@ This is the product's most important rule. Every change must keep it.
 - Int8 in Firefox's WASM runtime differs slightly from native ONNX Runtime; choose thresholds on WASM scores.
 
 ## How to test
-No test files are committed yet (the earlier ones depended on local data). The approach that worked:
+Committed tests: `tests/` (`cd tests && npm install && npm test`, `node:test`, devDeps `fake-indexeddb`, `jsdom`).
+They cover `remote.js`, `background.js` (vm context, model code stubbed) and the options page. Extend them with every change.
+Not yet covered by committed tests (approach that worked earlier):
 - Background / model code: run the real files in Node with `vm` contexts and shims (`browser.storage`, `caches`, `fetch`),
   with `onnxruntime-web`'s `ort.node.min.mjs` (same WASM kernels as Firefox).
 - Content script and options page: jsdom with stubbed `IntersectionObserver`, `getBoundingClientRect`, image `complete/naturalWidth`.
 - Sync: two `BucketCache` instances with `fake-indexeddb` plus `server/sync-server.js`.
-- Lint: `npx web-ext lint --self-hosted --ignore-files "server/**" "tools/**"`. Expect 0 errors and 1 warning (inside vendored ONNX Runtime).
+- Lint: `npx web-ext lint --self-hosted --ignore-files "server/**" "tools/**" "tests/**"`. Expect 0 errors and 1 warning (inside vendored ONNX Runtime).
 - **Never tested in a real Firefox by Claude.** Dirk tests manually. Ask him for screenshots and the console line `[AI Content Badges x.y.z] active · findings only: on/off`.
 
 ## Open items
@@ -63,7 +65,7 @@ No test files are committed yet (the earlier ones depended on local data). The a
 - Publishing on AMO: the `syncShareUrls` option probably needs its own `data_collection_permissions` entry.
 - Possible next features discussed: right-click "check this text with a remote detector";
   a grey raw score on `?` badges (Dirk did not ask for it; off by default if added).
-- Add real test files to the repo.
+- Extend `tests/` to the model code (real ONNX inference), content script and sync.
 
 ## Conventions
 - Bump `manifest.json` version for every delivered change; Dirk installs `.xpi` files via `about:debugging`.
