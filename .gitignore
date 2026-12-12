@@ -1,0 +1,7 @@
+*.xpi
+*.zip
+node_modules/
+web-ext-artifacts/
+*.onnx
+source-model/
+aiscan-sync.json*

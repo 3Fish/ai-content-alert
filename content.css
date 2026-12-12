@@ -1,0 +1,52 @@
+aiscan-badge {
+  all: initial;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 3px !important;
+  box-sizing: border-box !important;
+  font: 600 11px/16px system-ui, -apple-system, "Segoe UI", sans-serif !important;
+  padding: 0 6px !important;
+  margin: 0 6px 0 0 !important;
+  height: 18px !important;
+  border-radius: 9px !important;
+  color: #fff !important;
+  background: #455a64 !important;
+  vertical-align: middle !important;
+  white-space: nowrap !important;
+  cursor: help !important;
+  user-select: none !important;
+  pointer-events: auto !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .35) !important;
+  text-indent: 0 !important;
+  letter-spacing: 0 !important;
+  float: none !important;
+}
+aiscan-badge small {
+  all: initial;
+  font: 700 9px/1 system-ui, sans-serif !important;
+  color: inherit !important;
+  opacity: .75 !important;
+}
+aiscan-badge[data-level="low"]     { background: #2e7d32 !important; }
+aiscan-badge[data-level="mid"]     { background: #f2a900 !important; color: #1a1a1a !important; }
+aiscan-badge[data-level="high"]    { background: #c62828 !important; }
+aiscan-badge[data-level="unknown"] { background: #616161 !important; }
+aiscan-badge[data-level="unchecked"] { background: rgba(97, 97, 97, .55) !important; }
+aiscan-badge[data-level="error"]   { background: #6d4c41 !important; }
+aiscan-badge[data-src="heuristic"] { outline: 1px dashed rgba(255, 255, 255, .85) !important; outline-offset: -3px !important; }
+
+#aiscan-layer {
+  all: initial;
+  position: absolute !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: 0 !important;
+  height: 0 !important;
+  overflow: visible !important;
+  z-index: 2147483647 !important;
+  pointer-events: none !important;
+}
+#aiscan-layer > aiscan-badge {
+  position: absolute !important;
+  margin: 0 !important;
+}

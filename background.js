@@ -1,0 +1,460 @@
+/* AI Content Badges — background script.
+ * Does all network work (image downloads, API calls, screenshots) so content
+ * scripts are not limited by page CORS. Every result has the shape
+ *   { score: 0..100 | null, source: "meta"|"api"|"heuristic"|"none"|"error", detail: string }
+ * score === null means "no evidence either way" — NOT "human-made".
+ */
+"use strict";
+
+let settings = Object.assign({}, AISCAN_DEFAULTS);
+const ready = migrateSettings()
+  .then(() => browser.storage.local.get(AISCAN_DEFAULTS))
+  .then(s => { settings = s; })
+  .then(() => initModelStates())
+  .then(() => startModelUpdateTimer());
+browser.storage.onChanged.addListener(ch => {
+  for (const k in ch) if (k in AISCAN_DEFAULTS) settings[k] = ch[k].newValue ?? AISCAN_DEFAULTS[k];
+  // A different repo or file means a different model: drop the old one.
+  if ("modelRepoImage" in ch) resetModel("image");
+  if ("textModels" in ch) onTextModelsChanged(ch.textModels.oldValue || AISCAN_DEFAULTS.textModels, settings.textModels);
+});
+
+/** v0.7 had two fixed text models with their own repo settings; v0.8 has a list. */
+async function migrateSettings() {
+  const old = await browser.storage.local.get(["modelRepoTextEn", "modelRepoTextDe", "textModels", "modelRecords"]);
+  if (old.textModels) {
+    // v0.8.0 expected the German model of PR #1 in the repo's top folder; the PR now has it in onnx/.
+    let changed = false;
+    for (const e of old.textModels) {
+      if (e.id === "de-mmbert" && /^aliissa824\/german-academic-ai-text-mmbert-small/.test(e.repo || "") && e.modelFile === "model_quantized.onnx") {
+        e.modelFile = "onnx/model_quantized.onnx"; changed = true;
+      }
+    }
+    if (changed) await browser.storage.local.set({ textModels: old.textModels });
+    return;
+  }
+  const list = JSON.parse(JSON.stringify(AISCAN_DEFAULTS.textModels));
+  if (old.modelRepoTextEn) list.find(e => e.id === "en-fakespot").repo = old.modelRepoTextEn;
+  if (old.modelRepoTextDe) list.find(e => e.id === "de-mmbert").repo = old.modelRepoTextDe;
+  // Drop v0.7's downloaded text models (stored under the old names) to free the space.
+  const recs = old.modelRecords || {};
+  for (const k of ["textEn", "textDe"]) { await removeCachedVersion(recs[k]); delete recs[k]; }
+  await browser.storage.local.set({ textModels: list, modelRecords: recs });
+  await browser.storage.local.remove(["modelRepoTextEn", "modelRepoTextDe"]);
+}
+
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+const VIDEO_HEAD_BYTES = 2 * 1024 * 1024;
+
+/* ---------- persistent cache (BucketCache, see cachestore.js) ---------- */
+const store = new BucketCache();
+const storeReady = store.open().catch(e => { console.error("cache unavailable", e); return null; });
+
+async function sha256Hex(data) {
+  const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data;
+  const d = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** 128-bit content fingerprint: first 16 bytes of SHA-256, hex. */
+async function fingerprint(data) {
+  return (await sha256Hex(data)).slice(0, 32);
+}
+
+/** Address where content was found, reduced for sharing: no query, fragment or credentials,
+ *  token-like path segments replaced by "*", nothing from local or intranet hosts. */
+function sanitizeSourceUrl(raw) {
+  let u;
+  try { u = new URL(raw); } catch (e) { return undefined; }
+  if (!/^https?:$/.test(u.protocol) || u.username || u.password) return undefined;
+  const host = u.hostname;
+  if (!host.includes(".") || host.includes(":") || /^\d{1,3}(\.\d{1,3}){3}$/.test(host) ||
+      /\.(local|lan|internal|home|corp|intranet|localhost)$/.test(host)) return undefined;
+  const path = u.pathname.split("/").map(seg =>
+    seg.length >= 20 && /^[A-Za-z0-9_\-=%.]+$/.test(seg) && /\d/.test(seg) && /[A-Za-z]/.test(seg) ? "*" : seg
+  ).join("/");
+  return (u.origin + path).slice(0, 300);
+}
+
+async function cacheGet(key) {
+  if (!(await storeReady)) return undefined;
+  const v = await store.get(key);
+  if (v && v.shared) return Object.assign({}, v, { detail: v.detail + "\n(Result from the shared cache.)" });
+  return v;
+}
+async function cachePut(key, r, opts, sourceUrl) {
+  if (!r || r.transient || !(await storeReady)) return;
+  const { transient, ...v } = r;
+  const src = sourceUrl && sanitizeSourceUrl(sourceUrl);
+  if (src) v.src = src;
+  await store.put(key, v, opts);
+}
+
+/** Tags make sure a result is only reused for the detector (and model version) that produced it. */
+function textTag(route) {
+  const prov = settings.textProvider;
+  if (prov === "pangram" && settings.pangramKey) return "pangram";
+  if (prov === "gptzero" && settings.gptzeroKey) return "gptzero";
+  if (settings.localTextModel) return route.entry ? modelTag("text:" + route.entry.id) : "nomodel-" + (route.lang || "x");
+  return settings.textHeuristic ? "heur2" : "off";
+}
+function imageTag() {
+  if (settings.imageProvider === "sightengine" && settings.sightengineUser && settings.sightengineSecret) return "se-genai";
+  if (settings.imageProvider !== "none" && settings.localImageModel) return modelTag("image");
+  return "meta1";
+}
+
+/* In-memory de-duplication of identical requests that are running at the same time. */
+const inflight = new Map();
+function once(key, fn) {
+  if (inflight.has(key)) return inflight.get(key);
+  const p = fn().finally(() => inflight.delete(key));
+  inflight.set(key, p);
+  return p;
+}
+
+function limiter(n) {
+  let active = 0;
+  const q = [];
+  const next = () => {
+    if (active >= n || !q.length) return;
+    active++;
+    const { fn, res, rej } = q.shift();
+    Promise.resolve().then(fn).then(res, rej).finally(() => { active--; next(); });
+  };
+  return fn => new Promise((res, rej) => { q.push({ fn, res, rej }); next(); });
+}
+const net = limiter(4);
+const capture = limiter(1);
+
+const budget = new Map();
+browser.tabs.onUpdated.addListener((id, ch) => { if (ch.status === "loading") budget.delete(id); });
+browser.tabs.onRemoved.addListener(id => budget.delete(id));
+function takeBudget(tabId) {
+  const used = budget.get(tabId) || 0;
+  if (used >= settings.maxApiCallsPerPage) return false;
+  budget.set(tabId, used + 1);
+  return true;
+}
+const NO_BUDGET = () => ({ score: null, source: "none", transient: true,
+  detail: "API budget for this page is used up (see options)." });
+
+const pct = x => (typeof x === "number" ? Math.round(x * 100) + "%" : "?");
+
+/* ---------- downloads ---------- */
+async function fetchBytes(url, maxBytes, headers) {
+  const r = await fetch(url, { credentials: "include", headers: headers || {} });
+  if (!r.ok && r.status !== 206) throw new Error("HTTP " + r.status);
+  const type = r.headers.get("content-type") || "";
+  const reader = r.body.getReader();
+  const chunks = [];
+  let total = 0, truncated = false;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    total += value.length;
+    if (total >= maxBytes) { truncated = true; reader.cancel(); break; }
+  }
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) { out.set(c, off); off += c.length; }
+  return { bytes: out, truncated, type };
+}
+
+/* ---------- local provenance check (C2PA / IPTC / generator metadata) ---------- */
+const GENERATOR_SIGNS = [
+  [/Steps: \d+, Sampler: /, "Stable Diffusion WebUI generation parameters"],
+  [/"class_type"\s*:\s*"(KSampler|CheckpointLoaderSimple)/, "ComfyUI workflow"],
+  [/Midjourney/i, "Midjourney"],
+  [/DALL[·\-\s]?E/, "DALL·E"],
+  [/Adobe Firefly/i, "Adobe Firefly"],
+  [/NovelAI/i, "NovelAI"],
+  [/Stable Diffusion/i, "Stable Diffusion"],
+  [/\bComfyUI\b/, "ComfyUI"],
+  [/\bInvokeAI\b/i, "InvokeAI"],
+  [/\bLeonardo\.Ai\b/i, "Leonardo.Ai"],
+  [/\bIdeogram\b/i, "Ideogram"]
+];
+
+function scanMetadata(bytes) {
+  const s = new TextDecoder("latin1").decode(bytes);
+  if (/compositeWithTrainedAlgorithmicMedia/.test(s))
+    return { score: 90, source: "meta",
+      detail: "The file's built-in label says: edited with AI." };
+  if (/trainedAlgorithmicMedia/.test(s))
+    return { score: 99, source: "meta",
+      detail: "The file's built-in label says: generated by AI." };
+  for (const [re, name] of GENERATOR_SIGNS) {
+    if (re.test(s))
+      return { score: 95, source: "meta",
+        detail: `The file names an AI tool: ${name}.` };
+  }
+  const note = (/c2pa/.test(s) && /jumb/.test(s))
+    ? "Has Content Credentials without an AI label."
+    : "";
+  return { score: null, note };
+}
+
+/* ---------- providers ---------- */
+async function sightengine(media, tabId, kind) {
+  if (!settings.sightengineUser || !settings.sightengineSecret) return null;
+  if (!takeBudget(tabId)) return NO_BUDGET();
+  const fd = new FormData();
+  if (typeof media === "string") fd.append("url", media);
+  else fd.append("media", media, "media.jpg");
+  fd.append("models", "genai");
+  fd.append("api_user", settings.sightengineUser);
+  fd.append("api_secret", settings.sightengineSecret);
+  try {
+    const r = await net(() => fetch("https://api.sightengine.com/1.0/check.json",
+      { method: "POST", body: fd, credentials: "omit" }));
+    const j = await r.json();
+    const p = j && j.type && j.type.ai_generated;
+    if (j.status !== "success" || typeof p !== "number")
+      throw new Error((j.error && j.error.message) || "HTTP " + r.status);
+    return { score: Math.round(p * 100), source: "api",
+      detail: "Checked by Sightengine." };
+  } catch (e) {
+    return { score: null, source: "error", transient: true, detail: "Sightengine failed: " + e.message };
+  }
+}
+
+async function pangram(text) {
+  const r = await net(() => fetch("https://text.api.pangram.com/v3", {
+    method: "POST", credentials: "omit",
+    headers: { "Content-Type": "application/json", "x-api-key": settings.pangramKey },
+    body: JSON.stringify({ text })
+  }));
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || typeof j.fraction_ai !== "number")
+    throw new Error(j.detail || j.error || j.message || "HTTP " + r.status);
+  const ai = j.fraction_ai, assisted = j.fraction_ai_assisted || 0;
+  return { score: Math.round((ai + assisted * 0.5) * 100), source: "api",
+    detail: `Pangram: ${j.headline || j.prediction_short || ""}\nAI ${pct(ai)}, AI-assisted ${pct(assisted)}, human ${pct(j.fraction_human)}.\nBadge = AI + ½·assisted.` };
+}
+
+async function gptzero(text) {
+  const r = await net(() => fetch("https://api.gptzero.me/v2/predict/text", {
+    method: "POST", credentials: "omit",
+    headers: { "Content-Type": "application/json", Accept: "application/json", "x-api-key": settings.gptzeroKey },
+    body: JSON.stringify({ document: text, multilingual: true })
+  }));
+  const j = await r.json().catch(() => ({}));
+  const d = j.documents && j.documents[0];
+  const cp = d && d.class_probabilities;
+  if (!r.ok || !cp) throw new Error(j.error || j.message || "HTTP " + r.status);
+  return { score: Math.round(((cp.ai || 0) + (cp.mixed || 0) * 0.5) * 100), source: "api",
+    detail: `GPTZero: AI ${pct(cp.ai)}, mixed ${pct(cp.mixed)}, human ${pct(cp.human)}; confidence ${d.confidence_category || "?"}.\nBadge = AI + ½·mixed.` };
+}
+
+/* ---------- weak local text heuristic ---------- */
+// Only phrases that are genuinely overused by LLMs. Everyday connectives
+// ("moreover", "zudem", "darüber hinaus") were removed: they caused false alarms.
+const MARKERS = [
+  "delve", "tapestry", "it's important to note", "it is important to note", "it's worth noting",
+  "plays a crucial role", "plays a pivotal role", "navigate the complexities", "a testament to",
+  "in today's fast-paced", "in the ever-evolving", "unlock the potential", "embark on a journey",
+  "in the realm of", "multifaceted", "game-changer", "whether you're a",
+  "es ist wichtig zu beachten", "zusammenfassend lässt sich sagen", "spielt eine entscheidende rolle",
+  "in der heutigen schnelllebigen", "vielschichtig", "tauchen wir ein", "eintauchen in die welt",
+  "ein zeugnis für", "von entscheidender bedeutung"
+];
+
+function heuristic(text) {
+  const t = text.replace(/\s+/g, " ").trim();
+  const words = Math.max(1, t.split(" ").length);
+  const sents = t.split(/(?<=[.!?])\s+(?=["„“(]?[A-ZÄÖÜ0-9])/).filter(s => s.length > 2);
+  const lens = sents.map(s => s.split(" ").length);
+  const mean = lens.reduce((a, b) => a + b, 0) / Math.max(1, lens.length);
+  const sd = Math.sqrt(lens.reduce((a, b) => a + (b - mean) ** 2, 0) / Math.max(1, lens.length));
+  const cv = mean ? sd / mean : 0.5;
+  const lower = t.toLowerCase();
+  const found = MARKERS.filter(m => lower.includes(m));
+  const dashCount = (t.match(/—/g) || []).length;
+  const dashes = dashCount / words * 1000;
+
+  let z = -1.3 + (0.5 - cv) * 2.5 + Math.min(found.length, 5) * 0.45 + Math.min(dashes, 10) * 0.08;
+  if (sents.length < 6) z *= 0.6; // short texts: pull towards the middle
+  const p = 1 / (1 + Math.exp(-z));
+
+  const evenness = cv < 0.35 ? "very even (more typical of AI)"
+    : cv < 0.55 ? "fairly even (neutral)" : "varied (more typical of humans)";
+  return { score: Math.round(5 + p * 80), source: "heuristic",
+    detail: "Rough guess from the writing style. No AI detector was used.\n\n" +
+      "What it looked at:\n" +
+      `• Sentence lengths: ${evenness}\n` +
+      `• Phrases AI tends to overuse: ${found.length ? found.slice(0, 4).map(f => "“" + f + "”").join(", ") : "none"}\n` +
+      `• Long dashes (—): ${dashCount}\n\n` +
+      "Easy to fool in both directions, and polished marketing copy often scores high.\n" +
+      "For a real check, add a Pangram or GPTZero key in the options." };
+}
+
+/* ---------- analysers ---------- */
+async function analyzeImage(url, tabId) {
+  if (!/^(https?|data):/i.test(url))
+    return { score: null, source: "none", detail: "Unsupported URL (" + url.slice(0, 20) + "…)." };
+  if (/\.svg(\?|#|$)/i.test(url))
+    return { score: null, source: "none", detail: "Vector graphic — skipped." };
+  const tag = imageTag();
+  // Local-only index URL -> content hash, so revisits skip download and analysis.
+  const urlKey = "u:" + await sha256Hex(url);
+  const known = await cacheGet(urlKey);
+  if (known && known.h) {
+    const hit = await cacheGet("i:" + tag + ":" + known.h);
+    if (hit) return hit;
+  }
+  let dl;
+  try { dl = await net(() => fetchBytes(url, MAX_IMAGE_BYTES)); }
+  catch (e) { return { score: null, source: "error", transient: true, detail: "Download failed: " + e.message }; }
+  const hash = await fingerprint(dl.bytes);
+  const key = "i:" + tag + ":" + hash;
+  if (!dl.truncated) await cachePut(urlKey, { h: hash }, { local: true });
+  const hit = await cacheGet(key);
+  if (hit) return hit;
+
+  const r = await (async () => {
+    const m = scanMetadata(dl.bytes);
+    if (m.score != null) return m;
+    const note = m.note ? "\n" + m.note : "";
+    const blob = dl.truncated ? null : new Blob([dl.bytes], { type: dl.type || "image/jpeg" });
+    const d = await imageDetector(blob || url, tabId, "the image");
+    if (d) { d.detail += note; return d; }
+    return { score: null, source: "none", unchecked: true,
+      detail: "No AI label in the file — but most sites remove these labels.\nTurn on an image check in the options." + note };
+  })();
+  if (!dl.truncated) await cachePut("i:" + imageTag() + ":" + hash, r, {}, url);
+  return r;
+}
+
+/** Picks the configured image detector. media = Blob, or a URL string for very large files. */
+async function imageDetector(media, tabId, what) {
+  const useSE = settings.imageProvider === "sightengine" && settings.sightengineUser && settings.sightengineSecret;
+  if (useSE) return sightengine(media, tabId, what);
+  if (settings.imageProvider !== "none" && settings.localImageModel) {
+    if (typeof media === "string")
+      return { score: null, source: "none", detail: "Image is larger than 8 MB — skipped." };
+    return localImageScore(media, what);
+  }
+  return null;
+}
+
+async function videoMeta(url) {
+  try {
+    const dl = await net(() => fetchBytes(url, VIDEO_HEAD_BYTES, { Range: "bytes=0-" + (VIDEO_HEAD_BYTES - 1) }));
+    const m = scanMetadata(dl.bytes);
+    if (m.score != null) return m;
+    return { score: null, source: "none", detail: "No AI metadata in the first 2 MB of the video file." + (m.note ? "\n" + m.note : "") };
+  } catch (e) {
+    return { score: null, source: "none", detail: "Could not read video file (" + e.message + ")." };
+  }
+}
+
+async function analyzeVideoFrame(tab, rect, dpr, tabId) {
+  if (!tab || !tab.active)
+    return { score: null, source: "none", transient: true, detail: "Tab not visible — frame not captured." };
+  const shot = await browser.tabs.captureVisibleTab(tab.windowId, { format: "png" });
+  const img = new Image();
+  img.src = shot;
+  await img.decode();
+  const sx = Math.max(0, Math.round(rect.x * dpr)), sy = Math.max(0, Math.round(rect.y * dpr));
+  const sw = Math.min(img.naturalWidth - sx, Math.round(rect.w * dpr));
+  const sh = Math.min(img.naturalHeight - sy, Math.round(rect.h * dpr));
+  if (sw < 32 || sh < 32) return { score: null, source: "none", transient: true, detail: "Video not visible enough to capture." };
+  const c = document.createElement("canvas");
+  c.width = sw; c.height = sh;
+  c.getContext("2d").drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+  const blob = await new Promise(res => c.toBlob(res, "image/jpeg", 0.92));
+  const r = await imageDetector(blob, tabId, "a screenshot of the current video frame");
+  if (!r) return { score: null, source: "none", unchecked: true,
+    detail: "Not checked: no image detector is enabled (see options)." };
+  if (r.score != null) r.detail = "Only the current video frame was checked.\n" + r.detail;
+  return r;
+}
+
+async function analyzeText(text, tabId, route) {
+  text = text.slice(0, 12000);
+  const h = heuristic(text);
+  const prov = settings.textProvider;
+  const key = prov === "pangram" ? settings.pangramKey : prov === "gptzero" ? settings.gptzeroKey : "";
+  if (key) {
+    if (!takeBudget(tabId)) {
+      h.transient = true;
+      h.detail = "API budget used up — using the fallback check.\n" + h.detail;
+    } else {
+      try { return await (prov === "pangram" ? pangram(text) : gptzero(text)); }
+      catch (e) {
+        h.transient = true;
+        h.detail = `${prov} failed (${e.message}) — using the fallback check.\n` + h.detail;
+      }
+    }
+  }
+  if (settings.localTextModel) {
+    const r = await localTextScore(text, route);
+    if (r) {
+      if (h.transient && r.source !== "error") { r.detail = h.detail.split("\n")[0] + "\n" + r.detail; r.transient = true; }
+      return r;
+    }
+  }
+  if (!settings.textHeuristic)
+    return { score: null, source: "none", unchecked: true, detail: "Not checked: no text detector is set up (see options)." };
+  return h;
+}
+
+async function cachedText(text, tabId, pageUrl) {
+  const fp = await fingerprint(text.replace(/\s+/g, " ").trim());
+  const route = await routeText(text);
+  const hit = await cacheGet("t:" + textTag(route) + ":" + fp);
+  if (hit) return hit;
+  const r = await analyzeText(text, tabId, route);
+  // Tag again: the model may have been installed or updated during the analysis.
+  await cachePut("t:" + textTag(route) + ":" + fp, r, {}, pageUrl);
+  return r;
+}
+
+/* ---------- sync ---------- */
+let syncRunning = null;
+function runSync() {
+  if (!syncRunning) {
+    syncRunning = storeReady
+      .then(st => { if (!st) throw new Error("cache unavailable"); return syncNow(st, settings); })
+      .then(r => ({ ok: true, ...r }), e => ({ ok: false, error: e.message }))
+      .finally(() => { syncRunning = null; });
+  }
+  return syncRunning;
+}
+setInterval(() => {
+  if (!settings.syncEnabled || !settings.syncUrl) return;
+  const due = (store.meta ? store.meta.lastSync : 0) + settings.syncIntervalMin * 60000;
+  if (Date.now() >= due) runSync();
+}, 60000);
+
+/* ---------- messaging ---------- */
+browser.runtime.onMessage.addListener((msg, sender) => {
+  const tab = sender.tab;
+  const tabId = tab ? tab.id : -1;
+  return ready.then(() => {
+    switch (msg.type) {
+      case "getSettings": return settings;
+      case "analyzeImage": return once("img:" + msg.url, () => analyzeImage(msg.url, tabId));
+      case "analyzeText": return once("txt:" + msg.text, () => cachedText(msg.text, tabId, tab && tab.url));
+      case "videoMeta": return once("vm:" + msg.url, async () => {
+        const key = "v:" + await sha256Hex(msg.url);
+        const hit = await cacheGet(key);
+        if (hit) return hit;
+        const r = await videoMeta(msg.url);
+        await cachePut(key, r, { local: true });
+        return r;
+      });
+      case "analyzeVideoFrame": return capture(() => analyzeVideoFrame(tab, msg.rect, msg.dpr, tabId))
+        .catch(e => ({ score: null, source: "error", detail: "Frame capture failed: " + e.message }));
+      case "clearCache": return storeReady.then(st => st && st.clear()).then(() => true);
+      case "cacheStats": return storeReady.then(st => st ? st.stats() : null);
+      case "syncNow": return runSync();
+      case "modelStatus": return Object.fromEntries(modelKinds().map(k =>
+        [k, { ...stateFor(k), label: modelSpec(k).label, repo: modelRepo(k), defaultRepo: k === "image" ? IMAGE_SPEC.defaultRepo : "" }]));
+      case "preloadModel": getModel(msg.kind).catch(() => {}); return true;
+      case "checkModelUpdates": return checkModelUpdates();
+    }
+  });
+});

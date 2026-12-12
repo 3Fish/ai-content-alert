@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="icons/logo-a-question.svg">
+<style>
+  body { font: 13px system-ui, sans-serif; width: 260px; margin: 12px; color: #222; }
+  h1 { font-size: 14px; margin: 0 0 10px; }
+  label { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  .stats { background: #f3f3f3; border-radius: 6px; padding: 8px; margin: 10px 0; line-height: 1.6; }
+  .row { display: flex; gap: 6px; }
+  button { flex: 1; padding: 6px; cursor: pointer; }
+  .warn { color: #8a5a00; font-size: 12px; margin-top: 8px; }
+</style>
+</head>
+<body>
+  <h1 style="display:flex;align-items:center;gap:8px"><img src="icons/logo-a-question.svg" alt="" width="24" height="24">AI Content Badges</h1>
+  <label><input type="checkbox" id="enabled"> Enabled</label>
+  <label><input type="checkbox" id="site"> Active on <b id="host"></b></label>
+  <label><input type="checkbox" id="findingsOnly"> Only show AI findings</label>
+  <div class="stats" id="stats">No data for this tab.</div>
+  <div class="row">
+    <button id="rescan">Rescan page</button>
+    <button id="options">Options</button>
+  </div>
+  <div class="warn" id="model" hidden></div>
+  <div class="warn" id="warn" hidden>No text API key set — text badges are only rough guesses.</div>
+  <script src="defaults.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

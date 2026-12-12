@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="icons/logo-a-question.svg">
+<title>AI Content Badges — Options</title>
+<style>
+  body { font: 14px/1.5 system-ui, sans-serif; max-width: 720px; margin: 24px auto; padding: 0 16px; color: #222; }
+  fieldset { border: 1px solid #ddd; border-radius: 8px; margin: 16px 0; padding: 12px 16px; }
+  legend { font-weight: 600; padding: 0 6px; }
+  label { display: block; margin: 8px 0; }
+  input[type=text], input[type=password], input[type=number], select { width: 100%; padding: 6px; box-sizing: border-box; }
+  .hint { color: #666; font-size: 12px; }
+  .note { background: #fff6e0; border: 1px solid #f0d58a; border-radius: 8px; padding: 10px 14px; }
+  button { padding: 8px 18px; font-size: 14px; cursor: pointer; }
+  #saved { margin-left: 10px; color: #2e7d32; }
+  .legend span { display: inline-block; padding: 0 6px; border-radius: 9px; color: #fff; font-weight: 600; font-size: 11px; }
+</style>
+</head>
+<body>
+  <h1 style="display:flex;align-items:center;gap:8px"><img src="icons/logo-a-question.svg" alt="" width="36" height="36">AI Content Badges</h1>
+  <div class="note">
+    <b>Read this first.</b> No detector is reliable on its own. A badge is a hint, not proof.
+    <b>AI ?</b> means "no evidence either way" — <i>not</i> "made by a human".
+    With API keys set, every analysed text, image and video frame is <b>sent to that provider</b>.
+  </div>
+
+  <fieldset>
+    <legend>Badge sources</legend>
+    <div class="legend">
+      <p><span style="background:#c62828">AI 99% M</span> <b>M</b> = embedded provenance metadata (C2PA / IPTC / generator tags). Strong evidence, but it is usually stripped.</p>
+      <p><span style="background:#f2a900;color:#111">AI 54% A</span> <b>A</b> = detection API (Pangram, GPTZero or Sightengine).</p>
+      <p><span style="background:#616161">AI ?</span> Checked, but no evidence either way. <span style="background:rgba(97,97,97,.55)">AI –</span> Not checked by a detector (no API key for this content type).</p>
+      <p><span style="background:#2e7d32">AI 4% L</span> <b>L</b> = on-device image model. Medium strength, nothing leaves your computer.</p>
+      <p><span style="background:#2e7d32;outline:1px dashed #fff;outline-offset:-3px">AI ~22% H</span> <b>H</b> = local style heuristic (dashed). Weak — do not judge anything by it.</p>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Which badges to show</legend>
+    <label><input type="checkbox" id="findingsOnly"> Show badges only for AI findings</label>
+    <label>A finding is a score of at least (%)
+      <input type="number" id="findingsMinScore" min="1" max="100" step="5"></label>
+    <p class="hint">With this on, unclear and unchecked items get no badge at all, and nothing appears while an item is being analysed.
+      No badge does not mean "made by a person": most AI content from current models is not detected (see the README).
+      The toolbar popup still counts everything that was checked.</p>
+  </fieldset>
+
+  <fieldset>
+    <legend>What to scan</legend>
+    <label><input type="checkbox" id="scanText"> Text blocks</label>
+    <label><input type="checkbox" id="scanImages"> Images</label>
+    <label><input type="checkbox" id="scanVideos"> Videos</label>
+    <label>Shortest paragraph that gets a badge (characters)
+      <input type="number" id="minBlockChars" min="50" step="25"></label>
+    <label>Text needed for a score (characters)
+      <input type="number" id="minTextChars" min="100" step="50">
+      <span class="hint">Shorter paragraphs are scored together with their neighbours. 400+ recommended.</span></label>
+    <label>Minimum image size (pixels, natural size)
+      <input type="number" id="minImageSize" min="32" step="10"></label>
+    <label>Max API calls per page load
+      <input type="number" id="maxApiCallsPerPage" min="0" step="5">
+      <span class="hint">Protects your quota on infinite-scroll pages.</span></label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Text detection</legend>
+    <label>Provider
+      <select id="textProvider">
+        <option value="pangram">Pangram (best independent results)</option>
+        <option value="gptzero">GPTZero</option>
+        <option value="none">None (heuristic only)</option>
+      </select></label>
+    <label>Pangram API key <input type="password" id="pangramKey" autocomplete="off"></label>
+    <label>GPTZero API key <input type="password" id="gptzeroKey" autocomplete="off"></label>
+    <label><input type="checkbox" id="localTextModel"> Use the on-device text check when no API key is set (English and German, see "Models" below)</label>
+    <p class="hint">Fakespot RoBERTa model (Apache-2.0). In our small test it wrongly flagged 1 of 65 human texts and caught all ChatGPT (2022) texts,
+      but none of 9 texts from a current model. So it shows a percentage only at 80 % or more; otherwise the badge says <b>AI ?</b>.</p>
+    <label><input type="checkbox" id="textHeuristic"> Show the old style heuristic when nothing else is available (not recommended: measured no better than chance)</label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Image &amp; video detection</legend>
+    <label>Detector
+      <select id="imageProvider">
+        <option value="local">On-device model (free, nothing is uploaded)</option>
+        <option value="sightengine">Sightengine API (needs key below)</option>
+        <option value="none">None (metadata only)</option>
+      </select></label>
+    <label><input type="checkbox" id="localImageModel"> Allow the on-device image model (see "Models" below)</label>
+    <p class="hint">On-device model: Community Forensics ViT, "fev" v13 fine-tune (MIT). Its published tests: catches ~76% of images
+      from the newest generators, wrongly flags ~10% of real web images, weak on human-made digital art. Roughly 1–3 s per image.</p>
+    <h4>Sightengine</h4>
+    <label>API user <input type="text" id="sightengineUser" autocomplete="off"></label>
+    <label>API secret <input type="password" id="sightengineSecret" autocomplete="off"></label>
+    <p class="hint">Images: the file is uploaded. Videos: a screenshot of the visible frame is uploaded (works even for streaming sites).
+      Each image costs several Sightengine "operations" — the free tier runs out quickly.</p>
+  </fieldset>
+
+  <fieldset>
+    <legend>Models</legend>
+    <p class="hint">Models are downloaded from Hugging Face on first use and checked for updates once a day.
+      Every file is verified against the fingerprint Hugging Face reports, and a new version only replaces the old one after a self-test.
+      Note: whoever owns a repo decides what the next update contains. Copy the models into your own account to control that.
+      To use a branch or an open pull request, add it after an @, e.g. <code>owner/model@refs/pr/1</code>.</p>
+    <table id="models" style="width:100%;border-collapse:collapse;font-size:13px">
+      <tr><th align="left">Model</th><th align="left">Hugging Face repo</th><th align="left">Version</th><th align="left">Status</th><th></th></tr>
+      <tr data-kind="image"><td>Images &amp; video</td><td><input type="text" id="modelRepoImage" autocomplete="off"></td><td class="ver"></td><td class="st"></td><td><button type="button" class="dl">Download</button></td></tr>
+    </table>
+    <h4>Text models</h4>
+    <p class="hint">The language of each text picks the model: the first enabled model whose language list contains it.
+      <code>*</code> means any language. Language codes are two letters, e.g. <code>en</code>, <code>de</code>, <code>fr</code>.
+      A model needs an ONNX file and a <code>tokenizer.json</code> in its repo, and must output one score per class.
+      Set which output class means "human" (0 for most models). A calibration file is optional (JSON with a <code>temperature</code>).</p>
+    <div id="textModels"></div>
+    <p><button type="button" id="addTextModel">Add text model</button>
+       <button type="button" id="resetTextModels">Restore default models</button></p>
+    <template id="textModelTpl">
+      <div class="tm" style="border:1px solid #ddd;border-radius:6px;padding:8px 10px;margin:8px 0">
+        <div style="display:flex;gap:8px;align-items:center">
+          <label style="margin:0"><input type="checkbox" class="f-enabled"> on</label>
+          <input type="text" class="f-name" placeholder="Name" style="flex:2">
+          <input type="text" class="f-languages" placeholder="Languages, e.g. fr, it" style="flex:1">
+          <span class="st" style="flex:2;font-size:12px;color:#555"></span>
+          <button type="button" class="dl">Download</button>
+          <button type="button" class="rm" title="Remove">✕</button>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:6px;font-size:12px">
+          <label style="grid-column:span 2;margin:0">Hugging Face repo (owner/name, optional @branch)<input type="text" class="f-repo"></label>
+          <label style="margin:0">ID (a-z, 0-9, -)<input type="text" class="f-id"></label>
+          <label style="margin:0">Flag at (%)<input type="number" class="f-flagAt" min="1" max="100"></label>
+          <label style="margin:0">Model file<input type="text" class="f-modelFile"></label>
+          <label style="margin:0">Tokenizer<input type="text" class="f-tokenizerFile"></label>
+          <label style="margin:0">Tokenizer config<input type="text" class="f-tokenizerConfigFile"></label>
+          <label style="margin:0">Calibration (optional)<input type="text" class="f-calibrationFile"></label>
+          <label style="margin:0">"Human" class index<input type="number" class="f-humanClass" min="0" max="20"></label>
+          <label style="margin:0">Max tokens<input type="number" class="f-maxTokens" min="16" max="8192"></label>
+        </div>
+      </div>
+    </template>
+    <label><input type="checkbox" id="autoUpdateModels"> Check for model updates once a day</label>
+    <button id="checkUpdates" type="button">Check for updates now</button> <span id="updateResult"></span>
+  </fieldset>
+
+  <fieldset>
+    <legend>Cache &amp; sync</legend>
+    <p id="cacheStats">…</p>
+    <p class="hint">Results are stored on this device for 30 days, keyed by a SHA-256 fingerprint of the content and the detector used.
+      Page URLs are kept on this device only and are never synced.</p>
+    <label><input type="checkbox" id="syncEnabled"> Sync with a server automatically</label>
+    <label>Server URL <input type="text" id="syncUrl" placeholder="https://example.org/aiscan/sync" autocomplete="off"></label>
+    <label>Access token <input type="password" id="syncToken" autocomplete="off"></label>
+    <label>Sync every (minutes) <input type="number" id="syncIntervalMin" min="1" step="1"></label>
+    <label><input type="checkbox" id="syncHeuristic"> Also share rough text guesses (H)</label>
+    <label><input type="checkbox" id="syncShareUrls"> Share where content was found (address without the <code>?…</code> part)</label>
+    <p class="hint">Addresses are trimmed before upload: no query or fragment, token-like path parts become <code>*</code>, local and intranet hosts are never sent.
+      The upload carries no user ID, but the server still sees your IP address and token. Pseudonymous is not the same as anonymous.</p>
+    <p class="hint">Sync sends only fingerprints and scores. A fingerprint cannot be turned back into the text or image,
+      but a server that already has the same text can tell you saw it.</p>
+    <button id="syncNow" type="button">Sync now</button> <span id="syncResult"></span>
+    <button id="clear" type="button" style="float:right">Delete cache</button>
+  </fieldset>
+
+  <button id="save">Save</button><span id="saved"></span>
+
+  <script src="defaults.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

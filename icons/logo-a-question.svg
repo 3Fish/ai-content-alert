@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <!-- "Ai" where the i is an upside-down question mark (¿): is it AI? -->
+  <rect x="2" y="2" width="92" height="92" rx="20" fill="#c62828"/>
+  <g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
+    <!-- A -->
+    <path d="M12 80 L34 17 L56 80" stroke-width="11"/>
+    <path d="M21 59 H47" stroke-width="9"/>
+    <!-- ¿ : a question mark rotated 180°, so its dot sits on top like the dot of an i -->
+    <path d="M65 32 C65 22 71 17 77 17 C84 17 89 22 89 29 C89 37 82 40 78 44 C76 46 76 49 76 54 V59"
+          stroke-width="9" transform="rotate(180 77 49)"/>
+  </g>
+  <circle cx="77" cy="21" r="6.5" fill="#fff"/>
+</svg>
