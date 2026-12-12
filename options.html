@@ -191,21 +191,11 @@
   </fieldset>
 
   <fieldset>
-    <legend>Cache &amp; sync</legend>
+    <legend>Cache</legend>
     <p id="cacheStats">…</p>
-    <p class="hint">Results are stored on this device for 30 days, keyed by a SHA-256 fingerprint of the content and the detector used.
-      Page URLs are kept on this device only and are never synced.</p>
-    <label><input type="checkbox" id="syncEnabled"> Sync with a server automatically</label>
-    <label>Server URL <input type="text" id="syncUrl" placeholder="https://example.org/aiscan/sync" autocomplete="off"></label>
-    <label>Access token <input type="password" id="syncToken" autocomplete="off"></label>
-    <label>Sync every (minutes) <input type="number" id="syncIntervalMin" min="1" step="1"></label>
-    <label><input type="checkbox" id="syncHeuristic"> Also share rough text guesses (H)</label>
-    <label><input type="checkbox" id="syncShareUrls"> Share where content was found (address without the <code>?…</code> part)</label>
-    <p class="hint">Addresses are trimmed before upload: no query or fragment, token-like path parts become <code>*</code>, local and intranet hosts are never sent.
-      The upload carries no user ID, but the server still sees your IP address and token. Pseudonymous is not the same as anonymous.</p>
-    <p class="hint">Sync sends only fingerprints and scores. A fingerprint cannot be turned back into the text or image,
-      but a server that already has the same text can tell you saw it.</p>
-    <button id="syncNow" type="button">Sync now</button> <span id="syncResult"></span>
+    <p class="hint">Results are stored on this device only, for 30 days, so the same text, image or video is not checked again.
+      Texts and images are keyed by a SHA-256 fingerprint of their content and the detector used; videos by their address
+      (or, for streamed videos, the page address and the video's length). Addresses are stored only as hashes. Nothing is shared.</p>
     <button id="clear" type="button" style="float:right">Delete cache</button>
   </fieldset>
 

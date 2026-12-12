@@ -24,7 +24,7 @@ This is the product's most important rule. Every change must keep it.
 ## Files
 | File | Role |
 |---|---|
-| `manifest.json` | MV2, background scripts in load order: `ort/ort.wasm.min.js`, `defaults.js`, `cachestore.js`, `sync.js`, `lib/tokenizers.min.js`, `localmodel.js`, `models.js`, `textmodel.js`, `remote.js`, `background.js`. CSP allows `wasm-unsafe-eval`. |
+| `manifest.json` | MV2, background scripts in load order: `ort/ort.wasm.min.js`, `defaults.js`, `cachestore.js`, `lib/tokenizers.min.js`, `localmodel.js`, `models.js`, `textmodel.js`, `remote.js`, `background.js`. CSP allows `wasm-unsafe-eval`. |
 | `defaults.js` | `AISCAN_DEFAULTS`, shared by background, content script, options, popup. Includes the default `textModels` list. |
 | `content.js` / `content.css` | Finds text blocks (one badge per paragraph ≥ `minBlockChars`; shorter than `minTextChars` → scored together with neighbours), images, videos; lazy via IntersectionObserver; badges in an overlay layer for media. Reads settings **directly from storage** (asking the background raced). Each script copy has an `INSTANCE` id and removes badges of other copies (stale scripts after add-on updates). Restarts only when keys in `PAGE_KEYS` change. |
 | `background.js` | Messaging, metadata scan (C2PA/IPTC `trainedAlgorithmicMedia`, SD/ComfyUI params, generator names), remote detector calls with on-device fallback, video frame capture via `tabs.captureVisibleTab`, cache keys, settings migration (v0.10 deletes the old commercial-API settings and their cached results). |
@@ -32,8 +32,8 @@ This is the product's most important rule. Every change must keep it.
 | `models.js` | Model manager: downloads from Hugging Face at one commit, verifies each file (LFS → SHA-256, small files → git blob SHA-1), self-tests, daily update check; a rejected version is remembered and not retried. Kinds: `image`, `text:<id>`. Repo can be `owner/name@revision` (e.g. `@refs/pr/1`). |
 | `localmodel.js` | Image model preprocessing (shortest edge 440, center crop 384, CLIP mean/std, sigmoid). |
 | `textmodel.js` | Language detection (`browser.i18n.detectLanguage`, word-list fallback for en/de), routing to the first enabled matching text model, chunked inference (≤ 4 chunks), temperature calibration, threshold. Validates `humanClass` at every inference. |
-| `cachestore.js` | `BucketCache`: java.util.HashMap layout (String.hashCode, spread, power-of-two table, chaining, resize at 0.75 with lo/hi split), one IndexedDB record per bucket, TTL 30 days, max 50k entries. |
-| `sync.js` / `SYNC.md` / `server/sync-server.js` | Delta sync, protocol v1, last writer wins, **no client ID**. Keys `t:`/`i:` + detector tag + 128-bit content fingerprint. URL index (`u:`) and video URLs (`v:`) never leave the device. Source URLs only with `syncShareUrls`, sanitised (no query/fragment, token-like segments → `*`, no local hosts); the server keeps them and never sends them to clients. |
+| `cachestore.js` | `BucketCache`: java.util.HashMap layout (String.hashCode, spread, power-of-two table, chaining, resize at 0.75 with lo/hi split), one IndexedDB record per bucket, TTL 30 days, max 50k entries. Local only. Keys: `t:`, `i:`, `u:`, `v:`, `f:` (video frames: file URL, or page URL + duration for `blob:` videos); see README "Cache". |
+| Sync (removed) | **Disabled in v0.11 by Dirk's decision ("for now").** Everything for it (`sync.js`, `SYNC.md`, `server/sync-server.js`, sync options, `syncShareUrls`/`sanitizeSourceUrl`, cache flags `l`/`r`, `pendingChanges`, `bucketDigests`) is on branch `feature/sync-server` (= v0.10.2). The v0.11 migration deletes the sync settings (token included) and cached results pulled from a server. To bring it back: merge that branch and reconcile with the `f:` video-frame cache keys. |
 | `options.*` / `popup.*` | Simple settings auto-save on change and follow external changes (fixes "Save" overwriting popup changes). Text model list and remote detector list need "Save" (validated); remote detectors have a "Test" button. Popup shows the version and the "findings only" state the open tab actually uses. |
 | `tools/german-model/` | Conversion script + model card for the German ONNX model (the 142 MB file is on Hugging Face, too big for git). |
 | `tools/build-tokenizers/` | Reproducible build of `lib/tokenizers.min.js` (pinned versions, `npm run verify` compares byte for byte). Needed for AMO source review. |
@@ -59,18 +59,17 @@ Not yet covered by committed tests (approach that worked earlier):
 - Background / model code: run the real files in Node with `vm` contexts and shims (`browser.storage`, `caches`, `fetch`),
   with `onnxruntime-web`'s `ort.node.min.mjs` (same WASM kernels as Firefox).
 - Content script and options page: jsdom with stubbed `IntersectionObserver`, `getBoundingClientRect`, image `complete/naturalWidth`.
-- Sync: two `BucketCache` instances with `fake-indexeddb` plus `server/sync-server.js`.
-- Lint: `npx web-ext lint --self-hosted --ignore-files "server/**" "tools/**" "tests/**"`. Expect 0 errors and 1 warning (inside vendored ONNX Runtime).
+- Lint: `npx web-ext lint --self-hosted --ignore-files "tools/**" "tests/**"`. Expect 0 errors and 1 warning (inside vendored ONNX Runtime).
 - **Never tested in a real Firefox by Claude.** Dirk tests manually. Ask him for screenshots and the console line `[AI Content Badges x.y.z] active · findings only: on/off`.
 
 ## Open items
 - German PR #1: wait for merge, then update the default and migrate saved settings.
 - Remote detectors are tested only against a local Node test server, not against a real classifier server.
-- Publishing on AMO: the `syncShareUrls` option probably needs its own `data_collection_permissions` entry; a privacy policy
-  (remote detectors send page content to user-configured servers) is probably expected. AMO licence field: GPL-3.0.
+- Publishing on AMO: a privacy policy (remote detectors send page content to user-configured servers) is probably expected.
+  If sync comes back, `syncShareUrls` probably needs its own `data_collection_permissions` entry. AMO licence field: GPL-3.0.
 - Possible next features discussed: right-click "check this text with a remote detector";
   a grey raw score on `?` badges (Dirk did not ask for it; off by default if added).
-- Extend `tests/` to the model code (real ONNX inference), content script and sync.
+- Extend `tests/` to the model code (real ONNX inference) and the content script.
 
 ## Conventions
 - Bump `manifest.json` version for every delivered change; Dirk installs `.xpi` files via `about:debugging`.

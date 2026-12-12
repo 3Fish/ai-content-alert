@@ -12,6 +12,8 @@ let settings = Object.assign({}, AISCAN_DEFAULTS);
 const REMOVED_KEYS = ["textProvider", "pangramKey", "gptzeroKey", "imageProvider", "sightengineUser", "sightengineSecret"];
 /** Cache tags of those APIs; their stored results are deleted once. */
 const REMOVED_TAGS = /^[ti]:(pangram|gptzero|se-genai):/;
+/** Sync settings (sync moved to the branch feature/sync-server in v0.11). Deleted from storage, token included. */
+const SYNC_KEYS = ["syncEnabled", "syncUrl", "syncToken", "syncIntervalMin", "syncHeuristic", "syncShareUrls"];
 
 /* ---------- persistent cache (BucketCache, see cachestore.js) ---------- */
 const store = new BucketCache();
@@ -35,6 +37,12 @@ async function migrateSettings() {
     if (gone.imageProvider === "none") await browser.storage.local.set({ localImageModel: false });
     await browser.storage.local.remove(REMOVED_KEYS);
     storeReady.then(st => st && st.deleteWhere(e => REMOVED_TAGS.test(e.k))).catch(() => {});
+  }
+  const sync = await browser.storage.local.get(SYNC_KEYS);
+  if (Object.keys(sync).length) {
+    await browser.storage.local.remove(SYNC_KEYS);
+    // Results pulled from a sync server came from other people: drop them, keep our own.
+    storeReady.then(st => st && st.deleteWhere(e => e.r || (e.v && e.v.shared))).catch(() => {});
   }
   await migrateTextModels();
 }
@@ -78,33 +86,19 @@ async function fingerprint(data) {
   return (await sha256Hex(data)).slice(0, 32);
 }
 
-/** Address where content was found, reduced for sharing: no query, fragment or credentials,
- *  token-like path segments replaced by "*", nothing from local or intranet hosts. */
-function sanitizeSourceUrl(raw) {
-  let u;
-  try { u = new URL(raw); } catch (e) { return undefined; }
-  if (!/^https?:$/.test(u.protocol) || u.username || u.password) return undefined;
-  const host = u.hostname;
-  if (!host.includes(".") || host.includes(":") || /^\d{1,3}(\.\d{1,3}){3}$/.test(host) ||
-      /\.(local|lan|internal|home|corp|intranet|localhost)$/.test(host)) return undefined;
-  const path = u.pathname.split("/").map(seg =>
-    seg.length >= 20 && /^[A-Za-z0-9_\-=%.]+$/.test(seg) && /\d/.test(seg) && /[A-Za-z]/.test(seg) ? "*" : seg
-  ).join("/");
-  return (u.origin + path).slice(0, 300);
-}
-
+/* Local result cache. Keys (all stay on this device):
+ *   t:<detector>:<fp128>   text        i:<detector>:<fp128>   image bytes
+ *   u:<sha256 of URL>      image URL -> image fingerprint
+ *   v:<sha256 of URL>      video file metadata
+ *   f:<detector>:<sha256 of video id>   video frame result (see videoId) */
 async function cacheGet(key) {
   if (!(await storeReady)) return undefined;
-  const v = await store.get(key);
-  if (v && v.shared) return Object.assign({}, v, { detail: v.detail + "\n(Result from the shared cache.)" });
-  return v;
+  return store.get(key);
 }
-async function cachePut(key, r, opts, sourceUrl) {
+async function cachePut(key, r) {
   if (!r || r.transient || !(await storeReady)) return;
   const { transient, ...v } = r;
-  const src = sourceUrl && sanitizeSourceUrl(sourceUrl);
-  if (src) v.src = src;
-  await store.put(key, v, opts);
+  await store.put(key, v);
 }
 
 /** Tags make sure a result is only reused for the detector (and model version) that produced it. */
@@ -313,7 +307,7 @@ async function analyzeImage(url, tabId) {
   catch (e) { return { score: null, source: "error", transient: true, detail: "Download failed: " + e.message }; }
   const hash = await fingerprint(dl.bytes);
   const key = "i:" + tag + ":" + hash;
-  if (!dl.truncated) await cachePut(urlKey, { h: hash }, { local: true });
+  if (!dl.truncated) await cachePut(urlKey, { h: hash });
   const hit = await cacheGet(key);
   if (hit) return hit;
 
@@ -327,7 +321,7 @@ async function analyzeImage(url, tabId) {
     return { score: null, source: "none", unchecked: true,
       detail: "No AI label in the file — but most sites remove these labels.\nTurn on an image check in the options." + note };
   })();
-  if (!dl.truncated) await cachePut("i:" + await imageTag() + ":" + hash, r, {}, url);
+  if (!dl.truncated) await cachePut("i:" + await imageTag() + ":" + hash, r);
   return r;
 }
 
@@ -365,6 +359,18 @@ async function videoMeta(url) {
   } catch (e) {
     return { score: null, source: "none", detail: "Could not read video file (" + e.message + ")." };
   }
+}
+
+/** A stable name for a video, so a checked video is not captured and classified again:
+ *  its file address, or for streamed videos (blob: sources) the page address plus the duration. Null if there is none. */
+async function videoFrameKey(video, tab) {
+  if (!video) return null;
+  let id = "";
+  if (/^https?:/i.test(video.src || "")) id = video.src;
+  else if (tab && /^https?:/i.test(tab.url || "") && Number.isFinite(video.duration) && video.duration > 0)
+    id = tab.url + "#duration=" + Math.round(video.duration);
+  if (!id) return null;
+  return "f:" + await imageTag() + ":" + await sha256Hex(id);
 }
 
 async function analyzeVideoFrame(tab, rect, dpr, tabId) {
@@ -413,33 +419,16 @@ async function analyzeText(text, tabId, route) {
   return h;
 }
 
-async function cachedText(text, tabId, pageUrl) {
+async function cachedText(text, tabId) {
   const fp = await fingerprint(text.replace(/\s+/g, " ").trim());
   const route = await routeText(text);
   const hit = await cacheGet("t:" + await textTag(route) + ":" + fp);
   if (hit) return hit;
   const r = await analyzeText(text, tabId, route);
   // Tag again: the model may have been installed or updated during the analysis.
-  await cachePut("t:" + await textTag(route) + ":" + fp, r, {}, pageUrl);
+  await cachePut("t:" + await textTag(route) + ":" + fp, r);
   return r;
 }
-
-/* ---------- sync ---------- */
-let syncRunning = null;
-function runSync() {
-  if (!syncRunning) {
-    syncRunning = storeReady
-      .then(st => { if (!st) throw new Error("cache unavailable"); return syncNow(st, settings); })
-      .then(r => ({ ok: true, ...r }), e => ({ ok: false, error: e.message }))
-      .finally(() => { syncRunning = null; });
-  }
-  return syncRunning;
-}
-setInterval(() => {
-  if (!settings.syncEnabled || !settings.syncUrl) return;
-  const due = (store.meta ? store.meta.lastSync : 0) + settings.syncIntervalMin * 60000;
-  if (Date.now() >= due) runSync();
-}, 60000);
 
 /* ---------- messaging ---------- */
 browser.runtime.onMessage.addListener((msg, sender) => {
@@ -449,20 +438,24 @@ browser.runtime.onMessage.addListener((msg, sender) => {
     switch (msg.type) {
       case "getSettings": return settings;
       case "analyzeImage": return once("img:" + msg.url, () => analyzeImage(msg.url, tabId));
-      case "analyzeText": return once("txt:" + msg.text, () => cachedText(msg.text, tabId, tab && tab.url));
+      case "analyzeText": return once("txt:" + msg.text, () => cachedText(msg.text, tabId));
       case "videoMeta": return once("vm:" + msg.url, async () => {
         const key = "v:" + await sha256Hex(msg.url);
         const hit = await cacheGet(key);
         if (hit) return hit;
         const r = await videoMeta(msg.url);
-        await cachePut(key, r, { local: true });
+        await cachePut(key, r);
         return r;
       });
-      case "analyzeVideoFrame": return capture(() => analyzeVideoFrame(tab, msg.rect, msg.dpr, tabId))
-        .catch(e => ({ score: null, source: "error", detail: "Frame capture failed: " + e.message }));
+      case "cachedVideoFrame": return videoFrameKey(msg.video, tab).then(k => k ? cacheGet(k) : undefined).then(r => r || null);
+      case "analyzeVideoFrame": return capture(async () => {
+        const key = await videoFrameKey(msg.video, tab);
+        const r = await analyzeVideoFrame(tab, msg.rect, msg.dpr, tabId);
+        if (key) await cachePut(key, r);
+        return r;
+      }).catch(e => ({ score: null, source: "error", detail: "Frame capture failed: " + e.message }));
       case "clearCache": return storeReady.then(st => st && st.clear()).then(() => true);
       case "cacheStats": return storeReady.then(st => st ? st.stats() : null);
-      case "syncNow": return runSync();
       case "modelStatus": return Object.fromEntries(modelKinds().map(k =>
         [k, { ...stateFor(k), label: modelSpec(k).label, repo: modelRepo(k), defaultRepo: k === "image" ? IMAGE_SPEC.defaultRepo : "" }]));
       case "preloadModel": getModel(msg.kind).catch(() => {}); return true;

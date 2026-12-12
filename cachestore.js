@@ -7,9 +7,9 @@
  *     into j ("lo") and j + oldCapacity ("hi") by testing (hash & oldCapacity)
  *
  * Each bucket is one IndexedDB record, so a bucket is the unit that is
- * loaded, written and (for sync) compared via its digest.
+ * loaded and written. Everything stays on this device.
  *
- * Entry: { k: key, h: hash, v: value, t: updatedAt ms, l: local-only, r: came from server }
+ * Entry: { k: key, h: hash, v: value, t: updatedAt ms }
  */
 "use strict";
 
@@ -22,7 +22,7 @@ class BucketCache {
     this.ttlMs = opts.ttlMs || 30 * 24 * 3600 * 1000;
     this.flushDelayMs = opts.flushDelayMs ?? 1000;
     this.db = null;
-    this.meta = null;            // { capacity, size, clientId, lastPushT, cursor, lastSync }
+    this.meta = null;            // { capacity, size }
     this.table = [];             // index -> entries[] (undefined = not loaded yet)
     this.dirty = new Set();      // bucket indexes to write
     this.flushTimer = null;
@@ -57,16 +57,11 @@ class BucketCache {
     const tx = this.db.transaction("meta", "readonly");
     this.meta = await BucketCache.req(tx.objectStore("meta").get("meta"));
     if (!this.meta) {
-      this.meta = { capacity: this.initialCapacity, size: 0, clientId: BucketCache.uuid(), lastPushT: 0, cursor: null, lastSync: 0 };
+      this.meta = { capacity: this.initialCapacity, size: 0 };
       await this.saveMeta();
     }
     this.table = new Array(this.meta.capacity);
     return this;
-  }
-
-  static uuid() {
-    return (crypto.randomUUID && crypto.randomUUID()) ||
-      [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, "0")).join("");
   }
 
   async saveMeta() {
@@ -131,7 +126,7 @@ class BucketCache {
     return e.v;
   }
 
-  /** opts.local: never synced. opts.t / opts.remote: used when merging server data. */
+  /** opts.t: timestamp to store (default: now). */
   put(key, value, opts = {}) {
     return this.mutate(async () => {
       const h = BucketCache.hashCode(key);
@@ -140,10 +135,9 @@ class BucketCache {
       const t = opts.t || Date.now();
       const e = bucket.find(x => x.h === h && x.k === key);
       if (e) {
-        if (opts.remote && e.t >= t) return false; // last writer wins
-        e.v = value; e.t = t; e.l = !!opts.local; e.r = !!opts.remote;
+        e.v = value; e.t = t;
       } else {
-        bucket.push({ k: key, h, v: value, t, l: !!opts.local, r: !!opts.remote });
+        bucket.push({ k: key, h, v: value, t });
         this.meta.size++;
       }
       this.markDirty(i);
@@ -212,7 +206,7 @@ class BucketCache {
       const tx = this.db.transaction("buckets", "readwrite");
       tx.objectStore("buckets").clear();
       await BucketCache.done(tx);
-      Object.assign(this.meta, { capacity: this.initialCapacity, size: 0, lastPushT: 0, cursor: null });
+      Object.assign(this.meta, { capacity: this.initialCapacity, size: 0 });
       this.table = new Array(this.meta.capacity);
       this.dirty.clear();
       await this.saveMeta();
@@ -237,43 +231,15 @@ class BucketCache {
     });
   }
 
-  /* ---------- sync support ---------- */
-  /** Entries created or changed locally since the last push (not local-only, not from the server). */
-  async pendingChanges(filter) {
-    await this.lock;
-    await this.loadAll();
-    const out = [];
-    for (const b of this.table) for (const e of b) {
-      if (!e.l && !e.r && e.t > this.meta.lastPushT && (!filter || filter(e))) out.push({ k: e.k, v: e.v, t: e.t });
-    }
-    return out;
-  }
-
-  /** SHA-256 per bucket over its syncable entries; lets a server spot differing buckets cheaply. */
-  async bucketDigests() {
-    await this.lock;
-    await this.loadAll();
-    const out = {};
-    for (let i = 0; i < this.meta.capacity; i++) {
-      const rows = this.table[i].filter(e => !e.l).map(e => e.k + "@" + e.t).sort();
-      if (!rows.length) continue;
-      const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rows.join("\n")));
-      out[i] = [...new Uint8Array(d)].slice(0, 8).map(b => b.toString(16).padStart(2, "0")).join("");
-    }
-    return out;
-  }
-
   async stats() {
     await this.lock;
     await this.loadAll();
-    let used = 0, longest = 0, local = 0;
+    let used = 0, longest = 0;
     for (const b of this.table) {
       if (b.length) used++;
       longest = Math.max(longest, b.length);
-      local += b.filter(e => e.l).length;
     }
-    return { entries: this.meta.size, capacity: this.meta.capacity, bucketsUsed: used, longestChain: longest,
-      localOnly: local, lastSync: this.meta.lastSync, clientId: this.meta.clientId };
+    return { entries: this.meta.size, capacity: this.meta.capacity, bucketsUsed: used, longestChain: longest };
   }
 }
 

@@ -1,11 +1,11 @@
 {
   "manifest_version": 2,
   "name": "AI Content Badges",
-  "version": "0.10.2",
+  "version": "0.11.0",
   "description": "Marks text, images and videos on web pages with a badge estimating how likely they are AI-generated, and shows where each estimate comes from.",
   "icons": { "48": "icons/logo-a-question.svg", "96": "icons/logo-a-question.svg" },
   "permissions": ["storage", "tabs", "<all_urls>"],
-  "background": { "scripts": ["ort/ort.wasm.min.js", "defaults.js", "cachestore.js", "sync.js", "lib/tokenizers.min.js", "localmodel.js", "models.js", "textmodel.js", "remote.js", "background.js"] },
+  "background": { "scripts": ["ort/ort.wasm.min.js", "defaults.js", "cachestore.js", "lib/tokenizers.min.js", "localmodel.js", "models.js", "textmodel.js", "remote.js", "background.js"] },
   "content_scripts": [
     {
       "matches": ["<all_urls>"],

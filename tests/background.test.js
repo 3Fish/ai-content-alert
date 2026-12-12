@@ -1,4 +1,4 @@
-// background.js with remote.js, cachestore.js and sync.js in a vm context.
+// background.js with remote.js and cachestore.js in a vm context.
 // Model code (models.js, textmodel.js, localmodel.js) is replaced by stubs.
 "use strict";
 require("fake-indexeddb/auto");
@@ -7,8 +7,8 @@ const assert = require("node:assert");
 const vm = require("vm"), fs = require("fs"), path = require("path");
 const { ROOT, startServer } = require("./helpers");
 
-let srv, mode = "ok", calls = 0, store, send, ctx;
-const FP_OLD = "a".repeat(32), FP_KEEP = "b".repeat(32);
+let srv, mode = "ok", calls = 0, store, send, ctx, onMessage;
+const FP_OLD = "a".repeat(32), FP_KEEP = "b".repeat(32), FP_SHARED = "c".repeat(32);
 
 before(async () => {
   srv = await startServer((req, body, res, sendJson) => {
@@ -26,6 +26,8 @@ before(async () => {
   // Storage as v0.9 left it: commercial API settings present.
   store = {
     textProvider: "pangram", pangramKey: "secret", gptzeroKey: "g", imageProvider: "none", sightengineUser: "u", sightengineSecret: "s2",
+    // ... and v0.10 sync settings
+    syncEnabled: true, syncUrl: "https://sync.example/", syncToken: "tok", syncIntervalMin: 15, syncHeuristic: false, syncShareUrls: true,
     textModels: [],
     remoteDetectors: [det("rt", "text"), det("ri", "image", { bodyType: "raw", body: "" })]
   };
@@ -65,10 +67,12 @@ before(async () => {
   await seed.open();
   await seed.put("t:pangram:" + FP_OLD, { score: 50, source: "api", detail: "old" });
   await seed.put("t:m-text-en:" + FP_KEEP, { score: 50, source: "local", detail: "keep" });
+  await seed.put("t:m-text-en:" + FP_SHARED, { score: 80, source: "local", detail: "from someone else", shared: true });
   await seed.flush();
   await seed.saveMeta();
   seed.db.close();
-  for (const f of ["sync.js", "remote.js", "background.js"]) load(f);
+  for (const f of ["remote.js", "background.js"]) load(f);
+  onMessage = onMsg;
   send = m => onMsg(m, { tab: { id: 1, url: "https://ex.org/p" } });
   await send({ type: "getSettings" });
   await new Promise(r => setTimeout(r, 50)); // cache cleanup runs after the migration
@@ -82,6 +86,39 @@ test("migration deletes the commercial API settings and their cached results", a
   const st = await vm.runInContext("storeReady", ctx);
   assert.equal(await st.get("t:pangram:" + FP_OLD), undefined);
   assert.equal((await st.get("t:m-text-en:" + FP_KEEP)).detail, "keep");
+});
+
+test("migration deletes the sync settings and results pulled from a sync server", async () => {
+  for (const k of ["syncEnabled", "syncUrl", "syncToken", "syncIntervalMin", "syncHeuristic", "syncShareUrls"])
+    assert(!(k in store), k + " not removed");
+  const st = await vm.runInContext("storeReady", ctx);
+  assert.equal(await st.get("t:m-text-en:" + FP_SHARED), undefined);
+  assert.equal((await st.get("t:m-text-en:" + FP_KEEP)).detail, "keep");
+});
+
+test("video frame results are cached per video", async () => {
+  const tab = { id: 1, url: "https://ex.org/watch?v=1", active: true };
+  const sendTab = m => onMessage(m, { tab });
+  let captures = 0;
+  ctx.__frame = async () => { captures++; return { score: 77, source: "api", detail: "frame" }; };
+  vm.runInContext("analyzeVideoFrame = (...a) => __frame(...a)", ctx);
+  const file = { src: srv.base + "/clip.mp4", duration: 12.3 };
+  assert.equal(await sendTab({ type: "cachedVideoFrame", video: file }), null);
+  assert.equal((await sendTab({ type: "analyzeVideoFrame", rect: {}, dpr: 1, video: file })).score, 77);
+  assert.equal((await sendTab({ type: "cachedVideoFrame", video: file })).score, 77);
+  // Streamed video (blob:): page address + length identify it.
+  const stream = { src: "blob:https://ex.org/123", duration: 300 };
+  await sendTab({ type: "analyzeVideoFrame", rect: {}, dpr: 1, video: stream });
+  assert.equal((await sendTab({ type: "cachedVideoFrame", video: { src: "blob:https://ex.org/456", duration: 300.2 } })).score, 77);
+  assert.equal(await sendTab({ type: "cachedVideoFrame", video: { src: "blob:https://ex.org/456", duration: 301 } }), null);
+  // No usable identity: not cached.
+  assert.equal(await sendTab({ type: "cachedVideoFrame", video: { src: "blob:x", duration: NaN } }), null);
+  // Transient results (e.g. tab hidden) are not cached.
+  ctx.__frame = async () => ({ score: null, source: "none", transient: true, detail: "Tab not visible" });
+  const other = { src: srv.base + "/other.mp4", duration: 5 };
+  await sendTab({ type: "analyzeVideoFrame", rect: {}, dpr: 1, video: other });
+  assert.equal(await sendTab({ type: "cachedVideoFrame", video: other }), null);
+  assert.equal(captures, 2);
 });
 
 test("text goes to the remote detector and is cached", async () => {

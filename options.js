@@ -216,16 +216,8 @@ async function showCacheStats() {
   const st = await browser.runtime.sendMessage({ type: "cacheStats" });
   const el = document.getElementById("cacheStats");
   if (!st) { el.textContent = "Cache unavailable."; return; }
-  el.textContent = `${st.entries} entries (${st.localOnly} local-only) in ${st.bucketsUsed} of ${st.capacity} buckets, ` +
-    `longest chain ${st.longestChain}. Last sync: ${st.lastSync ? new Date(st.lastSync).toLocaleString() : "never"}.`;
+  el.textContent = `${st.entries} entries in ${st.bucketsUsed} of ${st.capacity} buckets, longest chain ${st.longestChain}.`;
 }
-document.getElementById("syncNow").onclick = async () => {
-  const m = document.getElementById("syncResult");
-  m.textContent = "Syncing…";
-  const r = await browser.runtime.sendMessage({ type: "syncNow" });
-  m.textContent = r.ok ? `Sent ${r.pushed}, received ${r.pulled}${r.rejected ? `, rejected ${r.rejected} invalid` : ""}.` : "Failed: " + r.error;
-  showCacheStats();
-};
 showCacheStats();
 
 const STATUS_TEXT = st => ({

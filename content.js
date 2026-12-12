@@ -20,7 +20,7 @@
   const INSTANCE = Math.random().toString(36).slice(2);
   let initRun = 0;
   const VERSION = (() => { try { return browser.runtime.getManifest().version; } catch (e) { return "?"; } })();
-  // Settings that affect this page. Other storage changes (model downloads, sync state) are ignored.
+  // Settings that affect this page. Other storage changes (e.g. model downloads) are ignored.
   const PAGE_KEYS = ["enabled", "disabledHosts", "scanText", "scanImages", "scanVideos", "minTextChars",
     "minBlockChars", "minImageSize", "findingsOnly", "findingsMinScore"];
 
@@ -317,6 +317,9 @@
       const m = await send({ type: "videoMeta", url: src });
       if (m && m.score != null) return render(b, m);
     }
+    // A video checked before (same file, or same page and length) is not captured again.
+    const known = await send({ type: "cachedVideoFrame", video: videoInfo(v) });
+    if (known) return render(b, known);
     const hasFrame = v.readyState >= 2 && (v.currentTime > 0 || !v.paused);
     if (hasFrame) return render(b, await captureFrame(v, b));
     if (v.poster) {
@@ -333,6 +336,10 @@
     }, { once: true });
   }
 
+  function videoInfo(v) {
+    return { src: v.currentSrc || v.src || (v.querySelector("source") || {}).src || "", duration: v.duration };
+  }
+
   async function captureFrame(v, b) {
     if (document.visibilityState !== "visible")
       return { score: null, source: "none", detail: "Tab hidden — frame not captured." };
@@ -345,7 +352,7 @@
     S.layer.style.setProperty("visibility", "hidden", "important");
     await new Promise(res => requestAnimationFrame(() => requestAnimationFrame(res)));
     try {
-      return await send({ type: "analyzeVideoFrame", rect: { x, y, w, h }, dpr: window.devicePixelRatio || 1 });
+      return await send({ type: "analyzeVideoFrame", rect: { x, y, w, h }, dpr: window.devicePixelRatio || 1, video: videoInfo(v) });
     } finally {
       S && S.layer.style.removeProperty("visibility");
     }

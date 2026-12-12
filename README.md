@@ -116,9 +116,21 @@ The default already uses pull request #1 on the original repo, which adds the ON
   It is a precise but blind detector for current models: a flag means something, no flag means nothing. The threshold was chosen on this same small set, so real-world false alarms will be somewhat higher.
 - Other local models tested and rejected: tmr-ai-text-detector and e5-small-lora flagged most human texts; ModernBERT-ai-detector flagged 3 of 6 chat messages; chatgpt-detector-roberta was trained on HC3, so its results are not comparable.
 
-## Cache & sync
-Results are stored on the device in a HashMap-style bucket cache in IndexedDB. They are keyed by a 128-bit content fingerprint plus the detector, and kept for 30 days.
-You can optionally sync them with a server; see `SYNC.md`, plus a reference server in `server/`.
+## Cache
+Results are stored on the device only, in a HashMap-style bucket cache in IndexedDB (`cachestore.js`), for 30 days (at most 50,000 entries).
+The same text, image or video is not classified again:
+
+| Key | Content |
+|---|---|
+| `t:<detector>:<fp128>` | Text result. First 128 bits of SHA-256 of the whitespace-normalised text |
+| `i:<detector>:<fp128>` | Image result. First 128 bits of SHA-256 of the image bytes |
+| `u:<sha256 of URL>` | Image address → image fingerprint, so revisits skip the download |
+| `v:<sha256 of URL>` | Video file metadata result |
+| `f:<detector>:<sha256 of video id>` | Video frame result. Video id = file address, or for streamed (`blob:`) videos the page address plus the video's length in seconds |
+
+The detector tag (model version, remote detector settings) is part of the key, so a changed detector never reuses old results.
+Failed checks and results that depend on the moment (tab hidden, budget used up, fallback after a failed remote call) are not cached.
+Nothing is shared: syncing with a server was removed in v0.11 and lives on the branch `feature/sync-server`.
 
 ## Known limits
 - **Video:** only the visible frame is screenshotted (via `tabs.captureVisibleTab`), once at load and once after playback starts. One frame plus JPEG recompression makes this weak. Video files with a plain http(s) source are also checked for metadata in their first 2 MB.
@@ -127,11 +139,11 @@ You can optionally sync them with a server; see `SYNC.md`, plus a reference serv
 - **Load:** results are cached on disk and remote calls are capped per page load (default 25).
 
 ## Build
-Package the extension (everything except `server/`, `tools/` and `tests/`) as an `.xpi`:
+Package the extension (everything except `tools/` and `tests/`) as an `.xpi`:
 ```
-zip -r ai-content-badges.xpi manifest.json *.js *.html *.css icons ort lib README.md SYNC.md LICENSE NOTICE
+zip -r ai-content-badges.xpi manifest.json *.js *.html *.css icons ort lib README.md LICENSE NOTICE
 ```
-or `npx web-ext build --ignore-files "server/**" "tools/**" "tests/**"`.
+or `npx web-ext build --ignore-files "tools/**" "tests/**"`.
 
 ## Tests
 ```

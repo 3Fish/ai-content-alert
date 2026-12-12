@@ -28,11 +28,5 @@ var AISCAN_DEFAULTS = {
   localImageModel: true,
   // Remote detectors you add yourself (see remote.js). Empty: nothing leaves the device except model downloads.
   remoteDetectors: [],
-  maxApiCallsPerPage: 25,
-  syncEnabled: false,
-  syncUrl: "",
-  syncToken: "",
-  syncIntervalMin: 15,
-  syncHeuristic: false,
-  syncShareUrls: false
+  maxApiCallsPerPage: 25
 };
