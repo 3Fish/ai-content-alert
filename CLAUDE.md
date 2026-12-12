@@ -36,7 +36,7 @@ This is the product's most important rule. Every change must keep it.
 | Sync (removed) | **Disabled in v0.11 by Dirk's decision ("for now").** Everything for it (`sync.js`, `SYNC.md`, `server/sync-server.js`, sync options, `syncShareUrls`/`sanitizeSourceUrl`, cache flags `l`/`r`, `pendingChanges`, `bucketDigests`) is on branch `feature/sync-server` (= v0.10.2). The v0.11 migration deletes the sync settings (token included) and cached results pulled from a server. To bring it back: merge that branch and reconcile with the `f:` video-frame cache keys. |
 | `options.*` / `popup.*` | Simple settings auto-save on change and follow external changes (fixes "Save" overwriting popup changes). Text model list and remote detector list need "Save" (validated); remote detectors have a "Test" button. Popup shows the version and the "findings only" state the open tab actually uses. |
 | `tools/german-model/` | Conversion script + model card for the German ONNX model (the 142 MB file is on Hugging Face, too big for git). |
-| `amo/`, `tools/amo/package.sh`, `PRIVACY.md` | AMO submission: listing text, reviewer notes, privacy policy (draft, Dirk responsible), script that builds xpi + source zip + `amo-metadata.json` from a clean commit. |
+| `PRIVACY.md` | Privacy policy (draft, Dirk responsible). Stays in the repo because the AMO listing links to its public URL. |
 | `tools/build-tokenizers/` | Reproducible build of `lib/tokenizers.min.js` (pinned versions, `npm run verify` compares byte for byte). Needed for AMO source review. |
 
 ## Models (defaults)
@@ -60,13 +60,14 @@ Not yet covered by committed tests (approach that worked earlier):
 - Background / model code: run the real files in Node with `vm` contexts and shims (`browser.storage`, `caches`, `fetch`),
   with `onnxruntime-web`'s `ort.node.min.mjs` (same WASM kernels as Firefox).
 - Content script and options page: jsdom with stubbed `IntersectionObserver`, `getBoundingClientRect`, image `complete/naturalWidth`.
-- Lint: `npx web-ext lint --self-hosted --ignore-files "tools/**" "tests/**" "amo/**" "web-ext-artifacts/**" "CLAUDE.md"`. Expect 0 errors and 1 warning (inside vendored ONNX Runtime).
+- Lint: `npx web-ext lint --self-hosted --ignore-files "tools/**" "tests/**" "web-ext-artifacts/**" "CLAUDE.md"`. Expect 0 errors and 1 warning (inside vendored ONNX Runtime).
 - **Never tested in a real Firefox by Claude.** Dirk tests manually. Ask him for screenshots and the console line `[AI Content Badges x.y.z] active · findings only: on/off`.
 
 ## Open items
 - German PR #1: wait for merge, then update the default and migrate saved settings.
 - Remote detectors are tested only against a local Node test server, not against a real classifier server.
-- Publishing on AMO: materials ready (`amo/README.md`); not yet submitted. Dirk: account, API key, screenshots, real-Firefox test, review PRIVACY.md.
+- Publishing on AMO: not yet submitted. **Dirk does not want AMO submission material (listing text, reviewer notes, packaging script)
+  in the repo**; it was handed to him as a separate kit (v0.12.1). Keep such files out of the repo; give them to him directly. Dirk: account, API key, screenshots, real-Firefox test, review PRIVACY.md.
   AMO licence: custom "GPL-3.0-or-later" (AMO only predefines GPL-3.0-only). If sync comes back, it needs `browsingActivity`/`websiteContent` consent too.
 - Possible next features discussed: right-click "check this text with a remote detector";
   a grey raw score on `?` badges (Dirk did not ask for it; off by default if added).

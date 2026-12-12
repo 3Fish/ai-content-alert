@@ -21,7 +21,6 @@ Unclear and unchecked items then get no badge. No badge does not mean "made by a
 2. Click "Load Temporary Add-on…" and pick `manifest.json` (or the `.xpi`)
 3. Open the options from the toolbar popup. Everything works without accounts or keys; remote detectors are optional.
 
-Publishing on addons.mozilla.org: see `amo/README.md` (`tools/amo/package.sh` builds the `.xpi`, the source zip for reviewers and the listing metadata).
 Privacy policy: [`PRIVACY.md`](PRIVACY.md).
 
 A permanent install in release Firefox without AMO listing needs a signed add-on:
@@ -149,7 +148,7 @@ Package the extension (everything except `tools/` and `tests/`) as an `.xpi`:
 ```
 zip -r ai-content-badges.xpi manifest.json *.js *.html *.css icons ort lib README.md PRIVACY.md LICENSE NOTICE
 ```
-or `npx web-ext build --ignore-files "tools/**" "tests/**" "amo/**" "web-ext-artifacts/**" "CLAUDE.md"`.
+or `npx web-ext build --ignore-files "tools/**" "tests/**" "web-ext-artifacts/**" "CLAUDE.md"`.
 
 ## Tests
 ```
