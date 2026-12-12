@@ -24,11 +24,11 @@ This is the product's most important rule. Every change must keep it.
 ## Files
 | File | Role |
 |---|---|
-| `manifest.json` | MV2, background scripts in load order: `ort/ort.wasm.min.js`, `defaults.js`, `cachestore.js`, `lib/tokenizers.min.js`, `localmodel.js`, `models.js`, `textmodel.js`, `remote.js`, `background.js`. CSP allows `wasm-unsafe-eval`. |
+| `manifest.json` | ID `ai-content-badges@3fish.org` (since v0.12; was `@local`, which has separate storage). `data_collection_permissions`: required `none`, optional `websiteContent`, `browsingActivity`. MV2, background scripts in load order: `ort/ort.wasm.min.js`, `defaults.js`, `cachestore.js`, `lib/tokenizers.min.js`, `localmodel.js`, `models.js`, `textmodel.js`, `remote.js`, `background.js`. CSP allows `wasm-unsafe-eval`. |
 | `defaults.js` | `AISCAN_DEFAULTS`, shared by background, content script, options, popup. Includes the default `textModels` list. |
 | `content.js` / `content.css` | Finds text blocks (one badge per paragraph ≥ `minBlockChars`; shorter than `minTextChars` → scored together with neighbours), images, videos; lazy via IntersectionObserver; badges in an overlay layer for media. Reads settings **directly from storage** (asking the background raced). Each script copy has an `INSTANCE` id and removes badges of other copies (stale scripts after add-on updates). Restarts only when keys in `PAGE_KEYS` change. |
 | `background.js` | Messaging, metadata scan (C2PA/IPTC `trainedAlgorithmicMedia`, SD/ComfyUI params, generator names), remote detector calls with on-device fallback, video frame capture via `tabs.captureVisibleTab`, cache keys, settings migration (v0.10 deletes the old commercial-API settings and their cached results). |
-| `remote.js` | User-configured remote detectors (`remoteDetectors` setting): request templates (json/form/multipart/raw, placeholders `{{text}}`, `{{image}}`, `{{image_base64}}`, `{{image_data_url}}`, `{{image_url}}`, `{{mime}}`), answer parsing (number at a path, or HF-style label/score list), validation, presets, cache tag `r-<sha256 prefix>`. Shared by background and options. No commercial service is built in — by Dirk's decision (v0.10). |
+| `remote.js` | Consent: `remoteConsentNeeded()` (websiteContent; + browsingActivity if `{{image_url}}`); background `runRemote` checks `permissions.contains({data_collection})` before every send, options requests it on Save/Allow (must stay the first await in the click handler). User-configured remote detectors (`remoteDetectors` setting): request templates (json/form/multipart/raw, placeholders `{{text}}`, `{{image}}`, `{{image_base64}}`, `{{image_data_url}}`, `{{image_url}}`, `{{mime}}`), answer parsing (number at a path, or HF-style label/score list), validation, presets, cache tag `r-<sha256 prefix>`. Shared by background and options. No commercial service is built in — by Dirk's decision (v0.10). |
 | `models.js` | Model manager: downloads from Hugging Face at one commit, verifies each file (LFS → SHA-256, small files → git blob SHA-1), self-tests, daily update check; a rejected version is remembered and not retried. Kinds: `image`, `text:<id>`. Repo can be `owner/name@revision` (e.g. `@refs/pr/1`). |
 | `localmodel.js` | Image model preprocessing (shortest edge 440, center crop 384, CLIP mean/std, sigmoid). |
 | `textmodel.js` | Language detection (`browser.i18n.detectLanguage`, word-list fallback for en/de), routing to the first enabled matching text model, chunked inference (≤ 4 chunks), temperature calibration, threshold. Validates `humanClass` at every inference. |
@@ -36,6 +36,7 @@ This is the product's most important rule. Every change must keep it.
 | Sync (removed) | **Disabled in v0.11 by Dirk's decision ("for now").** Everything for it (`sync.js`, `SYNC.md`, `server/sync-server.js`, sync options, `syncShareUrls`/`sanitizeSourceUrl`, cache flags `l`/`r`, `pendingChanges`, `bucketDigests`) is on branch `feature/sync-server` (= v0.10.2). The v0.11 migration deletes the sync settings (token included) and cached results pulled from a server. To bring it back: merge that branch and reconcile with the `f:` video-frame cache keys. |
 | `options.*` / `popup.*` | Simple settings auto-save on change and follow external changes (fixes "Save" overwriting popup changes). Text model list and remote detector list need "Save" (validated); remote detectors have a "Test" button. Popup shows the version and the "findings only" state the open tab actually uses. |
 | `tools/german-model/` | Conversion script + model card for the German ONNX model (the 142 MB file is on Hugging Face, too big for git). |
+| `amo/`, `tools/amo/package.sh`, `PRIVACY.md` | AMO submission: listing text, reviewer notes, privacy policy (draft, Dirk responsible), script that builds xpi + source zip + `amo-metadata.json` from a clean commit. |
 | `tools/build-tokenizers/` | Reproducible build of `lib/tokenizers.min.js` (pinned versions, `npm run verify` compares byte for byte). Needed for AMO source review. |
 
 ## Models (defaults)
@@ -59,14 +60,14 @@ Not yet covered by committed tests (approach that worked earlier):
 - Background / model code: run the real files in Node with `vm` contexts and shims (`browser.storage`, `caches`, `fetch`),
   with `onnxruntime-web`'s `ort.node.min.mjs` (same WASM kernels as Firefox).
 - Content script and options page: jsdom with stubbed `IntersectionObserver`, `getBoundingClientRect`, image `complete/naturalWidth`.
-- Lint: `npx web-ext lint --self-hosted --ignore-files "tools/**" "tests/**"`. Expect 0 errors and 1 warning (inside vendored ONNX Runtime).
+- Lint: `npx web-ext lint --self-hosted --ignore-files "tools/**" "tests/**" "amo/**" "web-ext-artifacts/**" "CLAUDE.md"`. Expect 0 errors and 1 warning (inside vendored ONNX Runtime).
 - **Never tested in a real Firefox by Claude.** Dirk tests manually. Ask him for screenshots and the console line `[AI Content Badges x.y.z] active · findings only: on/off`.
 
 ## Open items
 - German PR #1: wait for merge, then update the default and migrate saved settings.
 - Remote detectors are tested only against a local Node test server, not against a real classifier server.
-- Publishing on AMO: a privacy policy (remote detectors send page content to user-configured servers) is probably expected.
-  If sync comes back, `syncShareUrls` probably needs its own `data_collection_permissions` entry. AMO licence field: GPL-3.0.
+- Publishing on AMO: materials ready (`amo/README.md`); not yet submitted. Dirk: account, API key, screenshots, real-Firefox test, review PRIVACY.md.
+  AMO licence: custom "GPL-3.0-or-later" (AMO only predefines GPL-3.0-only). If sync comes back, it needs `browsingActivity`/`websiteContent` consent too.
 - Possible next features discussed: right-click "check this text with a remote detector";
   a grey raw score on `?` badges (Dirk did not ask for it; off by default if added).
 - Extend `tests/` to the model code (real ONNX inference) and the content script.

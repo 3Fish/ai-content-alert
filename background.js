@@ -208,7 +208,19 @@ function scanMetadata(bytes) {
 }
 
 /* ---------- remote detectors (configured in the options, see remote.js) ---------- */
+/** True if the user allowed (in Firefox's own prompt) the data this detector sends. */
+async function remoteConsented(d) {
+  try { return await browser.permissions.contains({ data_collection: remoteConsentNeeded(d) }); }
+  catch (e) { return false; } // no built-in consent in this Firefox: never send
+}
+const CONSENT_NAMES = { websiteContent: "website content", browsingActivity: "browsing activity" };
+
 async function runRemote(d, input, tabId) {
+  // Nothing from the page leaves the device without the user's consent in Firefox's permission prompt.
+  if (!(await remoteConsented(d)))
+    return { score: null, source: "none", unchecked: true, transient: true,
+      detail: `Not sent to remote detector "${d.name || d.id}": sending ${remoteConsentNeeded(d).map(x => CONSENT_NAMES[x] || x).join(" and ")} ` +
+        "is not allowed. Allow it in the options under Remote detectors." };
   if (!takeBudget(tabId)) return NO_BUDGET();
   try {
     const out = await net(() => remoteCall(d, input));
@@ -218,7 +230,8 @@ async function runRemote(d, input, tabId) {
   }
 }
 
-/** Options page "Test" button: one request with sample content, no cache, no budget. */
+/** Options page "Test" button: one request with built-in sample content (not from any page),
+ *  so it needs no data collection consent. No cache, no budget. */
 const TEST_TEXT = "The quarterly report shows steady growth across all regions. Revenue rose by eight percent, " +
   "driven mainly by new customers in the north. Costs stayed flat, so the margin improved. " +
   "The board expects similar numbers next quarter, although supply problems could slow deliveries.";
@@ -399,9 +412,11 @@ async function analyzeText(text, tabId, route) {
   text = text.slice(0, 12000);
   const h = heuristic(text);
   const remote = remoteDetectorFor(settings.remoteDetectors, "text", route.lang);
+  let remoteMiss = null;
   if (remote) {
     const r = await runRemote(remote, { text }, tabId);
     if (!r.transient) return r;
+    remoteMiss = r;
     // Failed or out of budget: fall back to the on-device check, and don't cache that under the remote tag.
     h.transient = true;
     h.detail = r.detail.split("\n")[0] + " — using the fallback check.\n" + h.detail;
@@ -414,8 +429,7 @@ async function analyzeText(text, tabId, route) {
     }
   }
   if (!settings.textHeuristic)
-    return h.transient ? { score: null, source: "error", transient: true, detail: h.detail.split("\n")[0] }
-      : { score: null, source: "none", unchecked: true, detail: "Not checked: no text detector is set up (see options)." };
+    return remoteMiss || { score: null, source: "none", unchecked: true, detail: "Not checked: no text detector is set up (see options)." };
   return h;
 }
 

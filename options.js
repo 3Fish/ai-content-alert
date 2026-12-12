@@ -199,12 +199,52 @@ document.getElementById("save").onclick = async () => {
     m.style.color = "#c62828"; m.textContent = "Not saved: " + e.message;
     return;
   }
+  // Ask Firefox for consent now: permissions.request() only works directly inside a click handler,
+  // so it must come before any other await.
+  const needed = remoteConsentNeededAll(out.remoteDetectors);
+  const granted = needed.length ? await requestConsent(needed) : true;
   document.getElementById("saved").style.color = "";
   await browser.storage.local.set(out);
   const m = document.getElementById("saved");
-  m.textContent = "Saved.";
-  setTimeout(() => { m.textContent = ""; }, 2000);
+  m.textContent = granted ? "Saved." : "Saved. Nothing will be sent to remote detectors until you allow it (see Remote detectors).";
+  setTimeout(() => { m.textContent = ""; }, granted ? 2000 : 8000);
+  showConsent();
 };
+
+/* ---------- Firefox data collection consent for remote detectors ---------- */
+const CONSENT_LABEL = { websiteContent: "website content", browsingActivity: "browsing activity" };
+function requestConsent(needed) {
+  return browser.permissions.request({ data_collection: needed }).catch(() => false);
+}
+async function missingConsent() {
+  const { remoteDetectors } = await browser.storage.local.get({ remoteDetectors: [] });
+  const needed = remoteConsentNeededAll(remoteDetectors);
+  let have = [];
+  try { have = (await browser.permissions.getAll()).data_collection || []; } catch (e) { /* treated as none */ }
+  return { needed, missing: needed.filter(x => !have.includes(x)) };
+}
+async function showConsent() {
+  const { missing } = await missingConsent();
+  const box = document.getElementById("consentBox");
+  box.hidden = !missing.length;
+  document.getElementById("consentText").textContent = missing.length
+    ? `Your enabled remote detectors need permission to send ${missing.map(x => CONSENT_LABEL[x] || x).join(" and ")}. ` +
+      "Until you allow it, they are skipped and the on-device check is used."
+    : "";
+}
+document.getElementById("allowConsent").onclick = () => {
+  // Read the needed list from the saved settings synchronously enough: request() must run inside this click.
+  const needed = [...document.querySelectorAll("#remoteDetectors .rd")].some(c => c.querySelector(".f-enabled").checked)
+    ? (() => { try { return remoteConsentNeededAll(collectRemote()); } catch (e) { return ["websiteContent"]; } })()
+    : [];
+  if (needed.length) requestConsent(needed).then(showConsent);
+};
+if (browser.permissions && browser.permissions.onAdded) {
+  browser.permissions.onAdded.addListener(showConsent);
+  browser.permissions.onRemoved.addListener(showConsent);
+}
+browser.storage.onChanged.addListener(ch => { if ("remoteDetectors" in ch) showConsent(); });
+showConsent();
 
 document.getElementById("clear").onclick = async () => {
   if (!confirm("Delete all cached results on this device?")) return;

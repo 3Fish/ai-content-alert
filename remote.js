@@ -252,6 +252,20 @@ function remoteResult(d, out) {
     detail: `Remote detector ${who}, configured by you. Its quality is whatever that service delivers; no detector is proof.\n${answer}` };
 }
 
+/** Firefox data collection permissions a detector needs before real page content may be sent:
+ *  always "websiteContent" (text, image or frame); "browsingActivity" too when it sends an image's web address. */
+function remoteConsentNeeded(d) {
+  const out = ["websiteContent"];
+  if (remoteUses(d, "image_url")) out.push("browsingActivity");
+  return out;
+}
+/** Union of what all enabled detectors in a list need. */
+function remoteConsentNeededAll(list) {
+  const set = new Set();
+  for (const d of list || []) if (d.enabled) remoteConsentNeeded(d).forEach(x => set.add(x));
+  return [...set];
+}
+
 /** Cache tag: changes whenever anything that affects the score changes. Headers are left out (secrets). */
 const remoteTagMemo = new Map();
 async function remoteTag(d) {
@@ -321,5 +335,6 @@ function validateRemoteDetector(raw, i) {
 if (typeof module !== "undefined") module.exports = {
   REMOTE_BLANK, REMOTE_PRESETS, REMOTE_PLACEHOLDERS, remoteGetPath, remoteLabelList, remoteExtract,
   remoteBuildRequest, remoteCall, remoteResult, remoteTag, remoteDetectorFor, validateRemoteDetector, remoteImageNeeds,
+  remoteConsentNeeded, remoteConsentNeededAll,
   jsonFill, parseHeaderLines
 };

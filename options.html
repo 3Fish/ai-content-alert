@@ -105,6 +105,14 @@
       <p>Headers carry credentials, e.g. <code>Authorization: Bearer …</code>. They are stored unencrypted in this browser profile, like all settings.
         Plain <code>http://</code> is only accepted for localhost and the local network.</p>
     </details>
+    <p id="consentBox" class="note" hidden>
+      <span id="consentText"></span>
+      <button type="button" id="allowConsent">Allow</button>
+    </p>
+    <p class="hint">Nothing from a page is sent until you allow it in Firefox's own prompt, which appears when you save an enabled detector
+      (or with the button above). "Website content" covers the text, image or video frame; "browsing activity" is needed only by detectors
+      that send an image's web address (<code>{{image_url}}</code>). You can withdraw it any time in
+      <code>about:addons</code> → AI Content Badges → Permissions and data. The Test button sends only a built-in sample and needs no permission.</p>
     <div id="remoteDetectors"></div>
     <p><button type="button" id="addRemote">Add remote detector</button>
       <select id="remotePreset" style="width:auto">

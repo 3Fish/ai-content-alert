@@ -13,8 +13,15 @@ test("add a detector from a template, test it and save it", async () => {
   const dom = new JSDOM(html, { runScripts: "dangerously" });
   const w = dom.window;
   const store = {};
+  const requested = [];
+  let granted = [];
   w.browser = {
     storage: { local: { get: async d => Object.assign({}, d, store), set: async o => { Object.assign(store, o); } }, onChanged: { addListener() {} } },
+    permissions: {
+      request: async p => { requested.push(p); granted = granted.concat(p.data_collection); return true; },
+      getAll: async () => ({ permissions: [], origins: [], data_collection: granted }),
+      onAdded: { addListener() {} }, onRemoved: { addListener() {} }
+    },
     runtime: { sendMessage: async m => m.type === "modelStatus" ? {}
       : m.type === "testRemote" ? { ok: true, score: 42, shown: 42, summary: "s", raw: "{}" } : null }
   };
@@ -47,6 +54,19 @@ test("add a detector from a template, test it and save it", async () => {
 
   $("#save").click(); await tick();
   assert.equal($("#saved").textContent, "Saved.");
+  assert.equal(requested.length, 0, "a disabled detector needs no consent");
+
+  // Enabling an image detector that sends image addresses asks for both permissions on Save.
+  sel.value = "image-json-b64";
+  sel.dispatchEvent(new w.Event("change"));
+  const img = w.document.querySelectorAll("#remoteDetectors .rd")[1];
+  img.querySelector(".f-url").value = "https://img.example/detect";
+  img.querySelector(".f-body").value = '{"image": "{{image_base64}}", "u": "{{image_url}}"}';
+  img.querySelector(".f-enabled").checked = true;
+  $("#save").click(); await tick();
+  assert.deepEqual(requested, [{ data_collection: ["websiteContent", "browsingActivity"] }]);
+  assert.equal($("#saved").textContent, "Saved.");
+  assert.equal($("#consentBox").hidden, true);
   const d = store.remoteDetectors[0];
   assert.equal(d.id, "r-local-roberta");
   assert.equal(d.responseFormat, "labels");

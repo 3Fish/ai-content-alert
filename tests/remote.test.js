@@ -129,6 +129,14 @@ test("cache tags ignore headers, change with settings, fit the sync key format",
   assert.match(t1, /^[a-z0-9-]{1,24}$/);
 });
 
+test("consent needed: website content always, browsing activity only for image addresses", () => {
+  assert.deepEqual(R.remoteConsentNeeded(D({})), ["websiteContent"]);
+  assert.deepEqual(R.remoteConsentNeeded(D({ media: "image", bodyType: "raw", body: "" })), ["websiteContent"]);
+  assert.deepEqual(R.remoteConsentNeeded(D({ media: "image", body: '{"u":"{{image_url}}"}' })), ["websiteContent", "browsingActivity"]);
+  assert.deepEqual(R.remoteConsentNeededAll([D({ enabled: false, media: "image", body: '{"u":"{{image_url}}"}' }), D({})]), ["websiteContent"]);
+  assert.deepEqual(R.remoteConsentNeededAll([]), []);
+});
+
 test("every preset is valid once a URL is filled in", () => {
   for (const p of R.REMOTE_PRESETS) {
     const { urlHint, ...set } = p.set;

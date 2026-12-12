@@ -8,6 +8,7 @@ const vm = require("vm"), fs = require("fs"), path = require("path");
 const { ROOT, startServer } = require("./helpers");
 
 let srv, mode = "ok", calls = 0, store, send, ctx, onMessage;
+let consent = ["websiteContent", "browsingActivity"]; // granted data collection permissions
 const FP_OLD = "a".repeat(32), FP_KEEP = "b".repeat(32), FP_SHARED = "c".repeat(32);
 
 before(async () => {
@@ -47,6 +48,7 @@ before(async () => {
       onChanged: { addListener() {} }
     },
     runtime: { onMessage: { addListener: f => { onMsg = f; } }, getURL: p => "moz-extension://x/" + p },
+    permissions: { contains: async p => (p.data_collection || []).every(x => consent.includes(x)) },
     tabs: { onUpdated: { addListener() {} }, onRemoved: { addListener() {} } }
   };
   ctx = vm.createContext({
@@ -169,11 +171,40 @@ test("per-page limit: no remote call, on-device check instead", async () => {
   vm.runInContext("settings.maxApiCallsPerPage = 25", ctx);
 });
 
+test("without Firefox consent nothing is sent; the on-device check is used", async () => {
+  mode = "ok";
+  consent = [];
+  const before = calls;
+  const r = await send({ type: "analyzeText", text: "consent text" });
+  assert.equal(calls, before, "no request may leave the device");
+  assert.equal(r.source, "local");
+  assert.match(r.detail, /sending website content is not allowed/);
+  assert(r.transient, "must not be cached, so it works once consent is given");
+  consent = ["websiteContent"];
+  const r2 = await send({ type: "analyzeText", text: "consent text" });
+  assert.equal(r2.score, 91);
+  assert.equal(calls, before + 1);
+  consent = ["websiteContent", "browsingActivity"];
+});
+
+test("without consent and without fallback the badge says 'not checked', not an error", async () => {
+  consent = [];
+  vm.runInContext("settings.localTextModel = false", ctx);
+  const r = await send({ type: "analyzeText", text: "no fallback text" });
+  assert.equal(r.score, null);
+  assert.equal(r.source, "none");
+  assert(r.unchecked);
+  vm.runInContext("settings.localTextModel = true", ctx);
+  consent = ["websiteContent", "browsingActivity"];
+});
+
 test("options 'Test' message", async () => {
+  consent = []; // the test sends only a built-in sample: no consent needed
   mode = "ok";
   let r = await send({ type: "testRemote", detector: store.remoteDetectors[0] });
   assert(r.ok && r.score === 91, JSON.stringify(r));
   r = await send({ type: "testRemote", detector: Object.assign({}, store.remoteDetectors[0], { url: "ftp://x" }) });
   assert(!r.ok);
   assert.match(r.error, /http/);
+  consent = ["websiteContent", "browsingActivity"];
 });

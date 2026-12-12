@@ -21,7 +21,10 @@ Unclear and unchecked items then get no badge. No badge does not mean "made by a
 2. Click "Load Temporary Add-on…" and pick `manifest.json` (or the `.xpi`)
 3. Open the options from the toolbar popup. Everything works without accounts or keys; remote detectors are optional.
 
-A permanent install in release Firefox needs a signed add-on:
+Publishing on addons.mozilla.org: see `amo/README.md` (`tools/amo/package.sh` builds the `.xpi`, the source zip for reviewers and the listing metadata).
+Privacy policy: [`PRIVACY.md`](PRIVACY.md).
+
+A permanent install in release Firefox without AMO listing needs a signed add-on:
 `npx web-ext sign --channel=unlisted --api-key=… --api-secret=…` (free AMO account).
 Or use Firefox Developer Edition/Nightly with `xpinstall.signatures.required = false`.
 
@@ -51,6 +54,9 @@ Templates in the options cover the common shapes: JSON in / probability out, Hug
 Rules:
 - For each text or image the **first enabled** matching detector is used (order with ↑). If it fails, times out or the per-page limit is reached,
   the on-device check is used instead, and that fallback result is not cached.
+- **Consent:** nothing from a page is sent until you allow it in Firefox's own data collection prompt (shown when you save an enabled detector).
+  "Website content" is always needed; "browsing activity" only for detectors that send `{{image_url}}`. Without consent the detector is skipped
+  and the on-device check is used. The manifest declares `required: ["none"]`, `optional: ["websiteContent", "browsingActivity"]`.
 - Requests are sent without cookies. Plain `http://` is only accepted for localhost and the local network.
 - Detectors that only take `{{image_url}}` cannot check video frames (a frame has no address) and report `AI –` for them.
 - Results are cached under a tag derived from the request and answer settings (not from the headers, so a new token keeps the cache).
@@ -141,9 +147,9 @@ Nothing is shared: syncing with a server was removed in v0.11 and lives on the b
 ## Build
 Package the extension (everything except `tools/` and `tests/`) as an `.xpi`:
 ```
-zip -r ai-content-badges.xpi manifest.json *.js *.html *.css icons ort lib README.md LICENSE NOTICE
+zip -r ai-content-badges.xpi manifest.json *.js *.html *.css icons ort lib README.md PRIVACY.md LICENSE NOTICE
 ```
-or `npx web-ext build --ignore-files "tools/**" "tests/**"`.
+or `npx web-ext build --ignore-files "tools/**" "tests/**" "amo/**" "web-ext-artifacts/**" "CLAUDE.md"`.
 
 ## Tests
 ```
