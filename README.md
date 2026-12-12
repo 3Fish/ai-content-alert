@@ -129,7 +129,7 @@ You can optionally sync them with a server; see `SYNC.md`, plus a reference serv
 ## Build
 Package the extension (everything except `server/`, `tools/` and `tests/`) as an `.xpi`:
 ```
-zip -r ai-content-badges.xpi manifest.json *.js *.html *.css icons ort lib README.md SYNC.md
+zip -r ai-content-badges.xpi manifest.json *.js *.html *.css icons ort lib README.md SYNC.md LICENSE NOTICE
 ```
 or `npx web-ext build --ignore-files "server/**" "tools/**" "tests/**"`.
 
@@ -143,6 +143,26 @@ The on-device models are stubbed; nothing is downloaded.
 
 `tools/german-model/` holds the conversion script and model card for the German ONNX model. The model file itself is too large for git; it lives on Hugging Face.
 
+## Source code for reviewers (AMO)
+Everything in the add-on is plain, unminified source except two folders:
+- `ort/`: ONNX Runtime Web **1.31.1**, unmodified. The three files are byte-identical to `dist/` of the npm package `onnxruntime-web@1.31.1`
+  (`ort.wasm.min.js`, `ort-wasm-simd-threaded.mjs`, `ort-wasm-simd-threaded.wasm`).
+- `lib/tokenizers.min.js`: esbuild bundle of `@huggingface/tokenizers@0.2.0`. Rebuild and compare byte for byte with
+  `cd tools/build-tokenizers && npm ci && npm run verify` (instructions in `tools/build-tokenizers/README.md`).
+
+Models are downloaded at run time from Hugging Face as data (ONNX weights, tokenizer JSON), pinned to one commit and checked against the
+SHA-256 / git hash the Hub reports (`models.js`). No code is downloaded.
+
+## Licence
+The project's own code: [PolyForm Noncommercial License 1.0.0](LICENSE) (SPDX `PolyForm-Noncommercial-1.0.0`).
+Free to use, change and share for any noncommercial purpose: personal use, research, hobby projects, and use by charities,
+schools, public research organisations and government institutions. Commercial use needs a separate licence from the author.
+This is a source-available licence, not an OSI-approved open-source licence.
+
+Required Notice: Copyright (c) 2026 Dirk Peters (https://github.com/3Fish/ai-content-alert)
+
 ## Third-party code
+These keep their own licences (see `NOTICE`):
 - `ort/`: ONNX Runtime Web (MIT, see `ort/LICENSE`)
 - `lib/tokenizers.min.js`: `@huggingface/tokenizers` (Apache-2.0), bundled with esbuild (licence in `lib/tokenizers.LICENSE`)
+- Models downloaded at run time: the licence in each model's Hugging Face repository (defaults: MIT for the image model, Apache-2.0 for the English text model; the German model's licence is on its model card)

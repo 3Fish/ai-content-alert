@@ -2,7 +2,9 @@
 
 Firefox extension (Manifest V2, Firefox ≥ 142) that marks text, images and videos on web pages
 with a badge such as `AI 90% L`. The letter is the source of the number. Written in plain JS,
-no build step except `lib/tokenizers.min.js` (an esbuild bundle of `@huggingface/tokenizers`).
+no build step except `lib/tokenizers.min.js` (an esbuild bundle of `@huggingface/tokenizers@0.2.0`, reproducible byte for byte with
+`tools/build-tokenizers`: `npm ci && npm run verify`). `ort/` is unmodified `onnxruntime-web@1.31.1` `dist/` files.
+Licence: PolyForm Noncommercial 1.0.0 (`LICENSE`, `NOTICE`), chosen by Dirk: free use, no commercial use.
 Owner: Dirk Peters (GitHub `3Fish`). He prefers direct, critical answers, uncomfortable truths first,
 and claims marked as certain / likely / guess. Never invent numbers or APIs.
 
@@ -32,6 +34,7 @@ This is the product's most important rule. Every change must keep it.
 | `sync.js` / `SYNC.md` / `server/sync-server.js` | Delta sync, protocol v1, last writer wins, **no client ID**. Keys `t:`/`i:` + detector tag + 128-bit content fingerprint. URL index (`u:`) and video URLs (`v:`) never leave the device. Source URLs only with `syncShareUrls`, sanitised (no query/fragment, token-like segments → `*`, no local hosts); the server keeps them and never sends them to clients. |
 | `options.*` / `popup.*` | Simple settings auto-save on change and follow external changes (fixes "Save" overwriting popup changes). Text model list and remote detector list need "Save" (validated); remote detectors have a "Test" button. Popup shows the version and the "findings only" state the open tab actually uses. |
 | `tools/german-model/` | Conversion script + model card for the German ONNX model (the 142 MB file is on Hugging Face, too big for git). |
+| `tools/build-tokenizers/` | Reproducible build of `lib/tokenizers.min.js` (pinned versions, `npm run verify` compares byte for byte). Needed for AMO source review. |
 
 ## Models (defaults)
 | Model | Repo | Notes |
@@ -60,9 +63,9 @@ Not yet covered by committed tests (approach that worked earlier):
 
 ## Open items
 - German PR #1: wait for merge, then update the default and migrate saved settings.
-- Licence for the project code: Dirk's decision, not chosen yet.
 - Remote detectors are tested only against a local Node test server, not against a real classifier server.
-- Publishing on AMO: the `syncShareUrls` option probably needs its own `data_collection_permissions` entry.
+- Publishing on AMO: the `syncShareUrls` option probably needs its own `data_collection_permissions` entry; a privacy policy
+  (remote detectors send page content to user-configured servers) is probably expected. AMO licence field: custom licence (PolyForm NC is not in AMO's list, unverified).
 - Possible next features discussed: right-click "check this text with a remote detector";
   a grey raw score on `?` badges (Dirk did not ask for it; off by default if added).
 - Extend `tests/` to the model code (real ONNX inference), content script and sync.

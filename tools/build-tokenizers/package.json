@@ -1,0 +1,17 @@
+{
+  "name": "ai-content-badges-build-tokenizers",
+  "private": true,
+  "description": "Rebuilds lib/tokenizers.min.js byte for byte. See README.md.",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "scripts": {
+    "build": "node build.js",
+    "verify": "node build.js --verify"
+  },
+  "dependencies": {
+    "@huggingface/tokenizers": "0.2.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  },
+  "engines": { "node": ">=20" }
+}
