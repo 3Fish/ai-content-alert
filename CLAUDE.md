@@ -20,16 +20,17 @@ This is the product's most important rule. Every change must keep it.
 ## Files
 | File | Role |
 |---|---|
-| `manifest.json` | MV2, background scripts in load order: `ort/ort.wasm.min.js`, `defaults.js`, `cachestore.js`, `sync.js`, `lib/tokenizers.min.js`, `localmodel.js`, `models.js`, `textmodel.js`, `background.js`. CSP allows `wasm-unsafe-eval`. |
+| `manifest.json` | MV2, background scripts in load order: `ort/ort.wasm.min.js`, `defaults.js`, `cachestore.js`, `sync.js`, `lib/tokenizers.min.js`, `localmodel.js`, `models.js`, `textmodel.js`, `remote.js`, `background.js`. CSP allows `wasm-unsafe-eval`. |
 | `defaults.js` | `AISCAN_DEFAULTS`, shared by background, content script, options, popup. Includes the default `textModels` list. |
 | `content.js` / `content.css` | Finds text blocks (one badge per paragraph ≥ `minBlockChars`; shorter than `minTextChars` → scored together with neighbours), images, videos; lazy via IntersectionObserver; badges in an overlay layer for media. Reads settings **directly from storage** (asking the background raced). Each script copy has an `INSTANCE` id and removes badges of other copies (stale scripts after add-on updates). Restarts only when keys in `PAGE_KEYS` change. |
-| `background.js` | Messaging, metadata scan (C2PA/IPTC `trainedAlgorithmicMedia`, SD/ComfyUI params, generator names), API providers (Pangram `/v3`, GPTZero `/v2/predict/text`, Sightengine `check.json` `models=genai`), video frame capture via `tabs.captureVisibleTab`, cache keys, settings migration. |
+| `background.js` | Messaging, metadata scan (C2PA/IPTC `trainedAlgorithmicMedia`, SD/ComfyUI params, generator names), remote detector calls with on-device fallback, video frame capture via `tabs.captureVisibleTab`, cache keys, settings migration (v0.10 deletes the old commercial-API settings and their cached results). |
+| `remote.js` | User-configured remote detectors (`remoteDetectors` setting): request templates (json/form/multipart/raw, placeholders `{{text}}`, `{{image}}`, `{{image_base64}}`, `{{image_data_url}}`, `{{image_url}}`, `{{mime}}`), answer parsing (number at a path, or HF-style label/score list), validation, presets, cache tag `r-<sha256 prefix>`. Shared by background and options. No commercial service is built in — by Dirk's decision (v0.10). |
 | `models.js` | Model manager: downloads from Hugging Face at one commit, verifies each file (LFS → SHA-256, small files → git blob SHA-1), self-tests, daily update check; a rejected version is remembered and not retried. Kinds: `image`, `text:<id>`. Repo can be `owner/name@revision` (e.g. `@refs/pr/1`). |
 | `localmodel.js` | Image model preprocessing (shortest edge 440, center crop 384, CLIP mean/std, sigmoid). |
 | `textmodel.js` | Language detection (`browser.i18n.detectLanguage`, word-list fallback for en/de), routing to the first enabled matching text model, chunked inference (≤ 4 chunks), temperature calibration, threshold. Validates `humanClass` at every inference. |
 | `cachestore.js` | `BucketCache`: java.util.HashMap layout (String.hashCode, spread, power-of-two table, chaining, resize at 0.75 with lo/hi split), one IndexedDB record per bucket, TTL 30 days, max 50k entries. |
 | `sync.js` / `SYNC.md` / `server/sync-server.js` | Delta sync, protocol v1, last writer wins, **no client ID**. Keys `t:`/`i:` + detector tag + 128-bit content fingerprint. URL index (`u:`) and video URLs (`v:`) never leave the device. Source URLs only with `syncShareUrls`, sanitised (no query/fragment, token-like segments → `*`, no local hosts); the server keeps them and never sends them to clients. |
-| `options.*` / `popup.*` | Simple settings auto-save on change and follow external changes (fixes "Save" overwriting popup changes). Text model list needs "Save" (validated). Popup shows the version and the "findings only" state the open tab actually uses. |
+| `options.*` / `popup.*` | Simple settings auto-save on change and follow external changes (fixes "Save" overwriting popup changes). Text model list and remote detector list need "Save" (validated); remote detectors have a "Test" button. Popup shows the version and the "findings only" state the open tab actually uses. |
 | `tools/german-model/` | Conversion script + model card for the German ONNX model (the 142 MB file is on Hugging Face, too big for git). |
 
 ## Models (defaults)
@@ -45,7 +46,6 @@ This is the product's most important rule. Every change must keep it.
 - German, mmBERT int8, WASM, threshold 80: human news 1/60 flagged, current models 4/13 caught, Claude 0/8.
 - Rejected: GPTTrace-150M (15/48 short human texts flagged; flags any German text; 0/5 long Claude texts), XLM-R "multilingual" (58/60 human flagged), tmr, e5-small-lora, ModernBERT-ai-detector.
 - Int8 in Firefox's WASM runtime differs slightly from native ONNX Runtime; choose thresholds on WASM scores.
-- External: WasItAIGenerated benchmark (Sept 2026) put Pangram at 44 % raw-AI recall (81 % incl. mixed); vendor benchmark, treat with care.
 
 ## How to test
 No test files are committed yet (the earlier ones depended on local data). The approach that worked:
@@ -59,9 +59,9 @@ No test files are committed yet (the earlier ones depended on local data). The a
 ## Open items
 - German PR #1: wait for merge, then update the default and migrate saved settings.
 - Licence for the project code: Dirk's decision, not chosen yet.
-- Pangram `/v3` integration is unverified against the live API (their docs also describe an async flow; pricing page mentions "Pangram 4.1").
+- Remote detectors are tested only against a local Node test server, not against a real classifier server.
 - Publishing on AMO: the `syncShareUrls` option probably needs its own `data_collection_permissions` entry.
-- Possible next features discussed: right-click "check this text with Pangram" (pay per use instead of per page);
+- Possible next features discussed: right-click "check this text with a remote detector";
   a grey raw score on `?` badges (Dirk did not ask for it; off by default if added).
 - Add real test files to the repo.
 

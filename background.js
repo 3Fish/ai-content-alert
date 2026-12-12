@@ -7,6 +7,15 @@
 "use strict";
 
 let settings = Object.assign({}, AISCAN_DEFAULTS);
+
+/** Settings of the built-in commercial APIs (removed in v0.10). Their keys are deleted from storage. */
+const REMOVED_KEYS = ["textProvider", "pangramKey", "gptzeroKey", "imageProvider", "sightengineUser", "sightengineSecret"];
+/** Cache tags of those APIs; their stored results are deleted once. */
+const REMOVED_TAGS = /^[ti]:(pangram|gptzero|se-genai):/;
+
+/* ---------- persistent cache (BucketCache, see cachestore.js) ---------- */
+const store = new BucketCache();
+const storeReady = store.open().catch(e => { console.error("cache unavailable", e); return null; });
 const ready = migrateSettings()
   .then(() => browser.storage.local.get(AISCAN_DEFAULTS))
   .then(s => { settings = s; })
@@ -19,8 +28,19 @@ browser.storage.onChanged.addListener(ch => {
   if ("textModels" in ch) onTextModelsChanged(ch.textModels.oldValue || AISCAN_DEFAULTS.textModels, settings.textModels);
 });
 
-/** v0.7 had two fixed text models with their own repo settings; v0.8 has a list. */
 async function migrateSettings() {
+  const gone = await browser.storage.local.get(REMOVED_KEYS);
+  if (Object.keys(gone).length) {
+    // "None" for images meant: no image model at all. Keep that choice.
+    if (gone.imageProvider === "none") await browser.storage.local.set({ localImageModel: false });
+    await browser.storage.local.remove(REMOVED_KEYS);
+    storeReady.then(st => st && st.deleteWhere(e => REMOVED_TAGS.test(e.k))).catch(() => {});
+  }
+  await migrateTextModels();
+}
+
+/** v0.7 had two fixed text models with their own repo settings; v0.8 has a list. */
+async function migrateTextModels() {
   const old = await browser.storage.local.get(["modelRepoTextEn", "modelRepoTextDe", "textModels", "modelRecords"]);
   if (old.textModels) {
     // v0.8.0 expected the German model of PR #1 in the repo's top folder; the PR now has it in onnx/.
@@ -46,9 +66,6 @@ async function migrateSettings() {
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const VIDEO_HEAD_BYTES = 2 * 1024 * 1024;
 
-/* ---------- persistent cache (BucketCache, see cachestore.js) ---------- */
-const store = new BucketCache();
-const storeReady = store.open().catch(e => { console.error("cache unavailable", e); return null; });
 
 async function sha256Hex(data) {
   const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data;
@@ -91,16 +108,16 @@ async function cachePut(key, r, opts, sourceUrl) {
 }
 
 /** Tags make sure a result is only reused for the detector (and model version) that produced it. */
-function textTag(route) {
-  const prov = settings.textProvider;
-  if (prov === "pangram" && settings.pangramKey) return "pangram";
-  if (prov === "gptzero" && settings.gptzeroKey) return "gptzero";
+async function textTag(route) {
+  const remote = remoteDetectorFor(settings.remoteDetectors, "text", route.lang);
+  if (remote) return remoteTag(remote);
   if (settings.localTextModel) return route.entry ? modelTag("text:" + route.entry.id) : "nomodel-" + (route.lang || "x");
   return settings.textHeuristic ? "heur2" : "off";
 }
-function imageTag() {
-  if (settings.imageProvider === "sightengine" && settings.sightengineUser && settings.sightengineSecret) return "se-genai";
-  if (settings.imageProvider !== "none" && settings.localImageModel) return modelTag("image");
+async function imageTag() {
+  const remote = remoteDetectorFor(settings.remoteDetectors, "image");
+  if (remote) return remoteTag(remote);
+  if (settings.localImageModel) return modelTag("image");
   return "meta1";
 }
 
@@ -196,56 +213,43 @@ function scanMetadata(bytes) {
   return { score: null, note };
 }
 
-/* ---------- providers ---------- */
-async function sightengine(media, tabId, kind) {
-  if (!settings.sightengineUser || !settings.sightengineSecret) return null;
+/* ---------- remote detectors (configured in the options, see remote.js) ---------- */
+async function runRemote(d, input, tabId) {
   if (!takeBudget(tabId)) return NO_BUDGET();
-  const fd = new FormData();
-  if (typeof media === "string") fd.append("url", media);
-  else fd.append("media", media, "media.jpg");
-  fd.append("models", "genai");
-  fd.append("api_user", settings.sightengineUser);
-  fd.append("api_secret", settings.sightengineSecret);
   try {
-    const r = await net(() => fetch("https://api.sightengine.com/1.0/check.json",
-      { method: "POST", body: fd, credentials: "omit" }));
-    const j = await r.json();
-    const p = j && j.type && j.type.ai_generated;
-    if (j.status !== "success" || typeof p !== "number")
-      throw new Error((j.error && j.error.message) || "HTTP " + r.status);
-    return { score: Math.round(p * 100), source: "api",
-      detail: "Checked by Sightengine." };
+    const out = await net(() => remoteCall(d, input));
+    return remoteResult(d, out);
   } catch (e) {
-    return { score: null, source: "error", transient: true, detail: "Sightengine failed: " + e.message };
+    return { score: null, source: "error", transient: true, detail: `Remote detector "${d.name || d.id}" failed: ${e.message}` };
   }
 }
 
-async function pangram(text) {
-  const r = await net(() => fetch("https://text.api.pangram.com/v3", {
-    method: "POST", credentials: "omit",
-    headers: { "Content-Type": "application/json", "x-api-key": settings.pangramKey },
-    body: JSON.stringify({ text })
-  }));
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok || typeof j.fraction_ai !== "number")
-    throw new Error(j.detail || j.error || j.message || "HTTP " + r.status);
-  const ai = j.fraction_ai, assisted = j.fraction_ai_assisted || 0;
-  return { score: Math.round((ai + assisted * 0.5) * 100), source: "api",
-    detail: `Pangram: ${j.headline || j.prediction_short || ""}\nAI ${pct(ai)}, AI-assisted ${pct(assisted)}, human ${pct(j.fraction_human)}.\nBadge = AI + ½·assisted.` };
-}
-
-async function gptzero(text) {
-  const r = await net(() => fetch("https://api.gptzero.me/v2/predict/text", {
-    method: "POST", credentials: "omit",
-    headers: { "Content-Type": "application/json", Accept: "application/json", "x-api-key": settings.gptzeroKey },
-    body: JSON.stringify({ document: text, multilingual: true })
-  }));
-  const j = await r.json().catch(() => ({}));
-  const d = j.documents && j.documents[0];
-  const cp = d && d.class_probabilities;
-  if (!r.ok || !cp) throw new Error(j.error || j.message || "HTTP " + r.status);
-  return { score: Math.round(((cp.ai || 0) + (cp.mixed || 0) * 0.5) * 100), source: "api",
-    detail: `GPTZero: AI ${pct(cp.ai)}, mixed ${pct(cp.mixed)}, human ${pct(cp.human)}; confidence ${d.confidence_category || "?"}.\nBadge = AI + ½·mixed.` };
+/** Options page "Test" button: one request with sample content, no cache, no budget. */
+const TEST_TEXT = "The quarterly report shows steady growth across all regions. Revenue rose by eight percent, " +
+  "driven mainly by new customers in the north. Costs stayed flat, so the margin improved. " +
+  "The board expects similar numbers next quarter, although supply problems could slow deliveries.";
+async function testRemote(raw) {
+  let d;
+  try { d = validateRemoteDetector(raw, 0); } catch (e) { return { ok: false, error: e.message }; }
+  let input;
+  if (d.media === "text") input = { text: TEST_TEXT };
+  else {
+    const c = document.createElement("canvas");
+    c.width = c.height = 256;
+    const g = c.getContext("2d");
+    const grad = g.createLinearGradient(0, 0, 256, 256);
+    grad.addColorStop(0, "#4a7bd0"); grad.addColorStop(1, "#e8c070");
+    g.fillStyle = grad; g.fillRect(0, 0, 256, 256);
+    input = { blob: await new Promise(res => c.toBlob(res, "image/jpeg", 0.9)),
+      imageUrl: browser.runtime.getURL("icons/logo-a-question.svg") };
+  }
+  try {
+    const out = await remoteCall(d, input);
+    const r = remoteResult(d, out);
+    return { ok: true, score: Math.round(out.p * 100), shown: r.score, raw: out.raw.slice(0, 600), summary: out.summary };
+  } catch (e) {
+    return { ok: false, error: e.message, raw: (e.raw || "").slice(0, 600) };
+  }
 }
 
 /* ---------- weak local text heuristic ---------- */
@@ -287,7 +291,7 @@ function heuristic(text) {
       `• Phrases AI tends to overuse: ${found.length ? found.slice(0, 4).map(f => "“" + f + "”").join(", ") : "none"}\n` +
       `• Long dashes (—): ${dashCount}\n\n` +
       "Easy to fool in both directions, and polished marketing copy often scores high.\n" +
-      "For a real check, add a Pangram or GPTZero key in the options." };
+      "For a better check, use an on-device model or add a remote detector in the options." };
 }
 
 /* ---------- analysers ---------- */
@@ -296,7 +300,7 @@ async function analyzeImage(url, tabId) {
     return { score: null, source: "none", detail: "Unsupported URL (" + url.slice(0, 20) + "…)." };
   if (/\.svg(\?|#|$)/i.test(url))
     return { score: null, source: "none", detail: "Vector graphic — skipped." };
-  const tag = imageTag();
+  const tag = await imageTag();
   // Local-only index URL -> content hash, so revisits skip download and analysis.
   const urlKey = "u:" + await sha256Hex(url);
   const known = await cacheGet(urlKey);
@@ -318,23 +322,36 @@ async function analyzeImage(url, tabId) {
     if (m.score != null) return m;
     const note = m.note ? "\n" + m.note : "";
     const blob = dl.truncated ? null : new Blob([dl.bytes], { type: dl.type || "image/jpeg" });
-    const d = await imageDetector(blob || url, tabId, "the image");
+    const d = await imageDetector(blob, url, tabId, "the image");
     if (d) { d.detail += note; return d; }
     return { score: null, source: "none", unchecked: true,
       detail: "No AI label in the file — but most sites remove these labels.\nTurn on an image check in the options." + note };
   })();
-  if (!dl.truncated) await cachePut("i:" + imageTag() + ":" + hash, r, {}, url);
+  if (!dl.truncated) await cachePut("i:" + await imageTag() + ":" + hash, r, {}, url);
   return r;
 }
 
-/** Picks the configured image detector. media = Blob, or a URL string for very large files. */
-async function imageDetector(media, tabId, what) {
-  const useSE = settings.imageProvider === "sightengine" && settings.sightengineUser && settings.sightengineSecret;
-  if (useSE) return sightengine(media, tabId, what);
-  if (settings.imageProvider !== "none" && settings.localImageModel) {
-    if (typeof media === "string")
-      return { score: null, source: "none", detail: "Image is larger than 8 MB — skipped." };
-    return localImageScore(media, what);
+/** Picks the configured image detector. blob is null for very large files; url is null for video frames. */
+async function imageDetector(blob, url, tabId, what) {
+  const remote = remoteDetectorFor(settings.remoteDetectors, "image");
+  if (remote) {
+    const needs = remoteImageNeeds(remote);
+    const sendable = /^https?:/i.test(url || "");
+    if (needs.url && !sendable)
+      return { score: null, source: "none", unchecked: true,
+        detail: `Not checked: remote detector "${remote.name || remote.id}" needs a web address, and ${what} has none.` };
+    if (needs.bytes && !blob)
+      return { score: null, source: "none", unchecked: true, detail: "Image is larger than 8 MB — skipped." };
+    const r = await runRemote(remote, { blob, imageUrl: sendable ? url : undefined }, tabId);
+    if (!r.transient || !settings.localImageModel || !blob) return r;
+    // Remote failed or out of budget: use the on-device model, but don't cache that under the remote tag.
+    const local = await localImageScore(blob, what);
+    if (local) { local.detail = r.detail.split("\n")[0] + " — used the on-device model instead.\n" + local.detail; local.transient = true; return local; }
+    return r;
+  }
+  if (settings.localImageModel) {
+    if (!blob) return { score: null, source: "none", detail: "Image is larger than 8 MB — skipped." };
+    return localImageScore(blob, what);
   }
   return null;
 }
@@ -365,7 +382,7 @@ async function analyzeVideoFrame(tab, rect, dpr, tabId) {
   c.width = sw; c.height = sh;
   c.getContext("2d").drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
   const blob = await new Promise(res => c.toBlob(res, "image/jpeg", 0.92));
-  const r = await imageDetector(blob, tabId, "a screenshot of the current video frame");
+  const r = await imageDetector(blob, null, tabId, "a screenshot of the current video frame");
   if (!r) return { score: null, source: "none", unchecked: true,
     detail: "Not checked: no image detector is enabled (see options)." };
   if (r.score != null) r.detail = "Only the current video frame was checked.\n" + r.detail;
@@ -375,19 +392,13 @@ async function analyzeVideoFrame(tab, rect, dpr, tabId) {
 async function analyzeText(text, tabId, route) {
   text = text.slice(0, 12000);
   const h = heuristic(text);
-  const prov = settings.textProvider;
-  const key = prov === "pangram" ? settings.pangramKey : prov === "gptzero" ? settings.gptzeroKey : "";
-  if (key) {
-    if (!takeBudget(tabId)) {
-      h.transient = true;
-      h.detail = "API budget used up — using the fallback check.\n" + h.detail;
-    } else {
-      try { return await (prov === "pangram" ? pangram(text) : gptzero(text)); }
-      catch (e) {
-        h.transient = true;
-        h.detail = `${prov} failed (${e.message}) — using the fallback check.\n` + h.detail;
-      }
-    }
+  const remote = remoteDetectorFor(settings.remoteDetectors, "text", route.lang);
+  if (remote) {
+    const r = await runRemote(remote, { text }, tabId);
+    if (!r.transient) return r;
+    // Failed or out of budget: fall back to the on-device check, and don't cache that under the remote tag.
+    h.transient = true;
+    h.detail = r.detail.split("\n")[0] + " — using the fallback check.\n" + h.detail;
   }
   if (settings.localTextModel) {
     const r = await localTextScore(text, route);
@@ -397,18 +408,19 @@ async function analyzeText(text, tabId, route) {
     }
   }
   if (!settings.textHeuristic)
-    return { score: null, source: "none", unchecked: true, detail: "Not checked: no text detector is set up (see options)." };
+    return h.transient ? { score: null, source: "error", transient: true, detail: h.detail.split("\n")[0] }
+      : { score: null, source: "none", unchecked: true, detail: "Not checked: no text detector is set up (see options)." };
   return h;
 }
 
 async function cachedText(text, tabId, pageUrl) {
   const fp = await fingerprint(text.replace(/\s+/g, " ").trim());
   const route = await routeText(text);
-  const hit = await cacheGet("t:" + textTag(route) + ":" + fp);
+  const hit = await cacheGet("t:" + await textTag(route) + ":" + fp);
   if (hit) return hit;
   const r = await analyzeText(text, tabId, route);
   // Tag again: the model may have been installed or updated during the analysis.
-  await cachePut("t:" + textTag(route) + ":" + fp, r, {}, pageUrl);
+  await cachePut("t:" + await textTag(route) + ":" + fp, r, {}, pageUrl);
   return r;
 }
 
@@ -455,6 +467,7 @@ browser.runtime.onMessage.addListener((msg, sender) => {
         [k, { ...stateFor(k), label: modelSpec(k).label, repo: modelRepo(k), defaultRepo: k === "image" ? IMAGE_SPEC.defaultRepo : "" }]));
       case "preloadModel": getModel(msg.kind).catch(() => {}); return true;
       case "checkModelUpdates": return checkModelUpdates();
+      case "testRemote": return testRemote(msg.detector);
     }
   });
 });

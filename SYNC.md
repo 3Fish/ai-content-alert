@@ -20,8 +20,10 @@ Entry: `{ k, h, v, t, l, r }`. These are key, hashCode, value, updated-at in ms,
 | `u:<sha256 of URL>` | URL → image hash index | **never** |
 | `v:<sha256 of URL>` | Video metadata result | **never** |
 
-Detector tags: `pangram`, `gptzero`, `heur2`, `fev13` (local image model), `se-genai`, `meta1`.
+Detector tags: `heur2`, `meta1`, on-device model tags (derived from the model file's hash), and `r-<12 hex>` for remote detectors
+(first 48 bits of SHA-256 over the request and answer settings, headers excluded).
 Bump a tag when a detector changes; old results then stop being used.
+Note: two people with the same remote detector settings share results through sync. Different settings never collide.
 
 ## Sync
 `POST <syncUrl>` with an optional `Authorization: Bearer <token>` header.
@@ -29,7 +31,7 @@ Bump a tag when a detector changes; old results then stop being used.
 Request:
 ```json
 { "protocol": 1, "cursor": 1234,
-  "push": [ { "k": "t:pangram:9f…", "v": { "score": 87, "source": "api", "detail": "…", "src": "https://example.org/blog/post" }, "t": 1765370000000 } ] }
+  "push": [ { "k": "t:r-3fa1c09b2d4e:9f…", "v": { "score": 87, "source": "api", "detail": "…", "src": "https://example.org/blog/post" }, "t": 1765370000000 } ] }
 ```
 - `push` holds entries changed locally since the last successful sync, at most 500 per request.
   Local-only entries and entries received from the server are never pushed.

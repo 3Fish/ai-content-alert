@@ -6,7 +6,7 @@ The letter tells you where the number comes from:
 | Badge | Source | How much to trust it |
 |---|---|---|
 | `M` | Embedded provenance metadata: C2PA/IPTC `trainedAlgorithmicMedia`, SD/ComfyUI parameters, generator names | Strong when present, but most platforms strip metadata |
-| `A` | Detection API: Pangram or GPTZero for text, Sightengine for images and video frames | Best available, still wrong sometimes, especially on edited content |
+| `A` | A remote detector you configured yourself (any HTTP classifier, see below) | As good as that classifier — the add-on cannot judge it |
 | `L` | On-device model: images, video frames, and English text (text shows a % only at 80 % or more, otherwise `AI ?`) | Medium. Catches ~3 in 4 images from the newest generators, wrongly flags ~1 in 10 real web images |
 | `H` (dashed, `~`) | Old style heuristic, **off by default** | Measured at chance level (AUC 0.52). Don't use it |
 | `AI ?` | No evidence | Does **not** mean human-made |
@@ -19,7 +19,7 @@ Unclear and unchecked items then get no badge. No badge does not mean "made by a
 ## Install (temporary, for testing)
 1. Open `about:debugging#/runtime/this-firefox`
 2. Click "Load Temporary Add-on…" and pick `manifest.json` (or the `.xpi`)
-3. Open the options from the toolbar popup and add API keys.
+3. Open the options from the toolbar popup. Everything works without accounts or keys; remote detectors are optional.
 
 A permanent install in release Firefox needs a signed add-on:
 `npx web-ext sign --channel=unlisted --api-key=… --api-secret=…` (free AMO account).
@@ -27,10 +27,33 @@ Or use Firefox Developer Edition/Nightly with `xpinstall.signatures.required = f
 
 Requires Firefox 142+ because of the `data_collection_permissions` key.
 
-## Providers
-- **Text:** Pangram `POST https://text.api.pangram.com/v3` (fields `fraction_ai`, `fraction_ai_assisted`) or
-  GPTZero `POST https://api.gptzero.me/v2/predict/text` (`documents[0].class_probabilities`).
-- **Images and video frames:** Sightengine `check.json` with `models=genai` (`type.ai_generated`).
+## Remote detectors
+No service is built in and nothing needs an account. In the options (Remote detectors) you can add any classifier that answers over HTTP:
+a model you serve yourself, one on your network, or a service you trust. Each entry is a request description, in the style of
+REST integrations such as Home Assistant's RESTful sensor (`remote.js`):
+
+| Field | Meaning |
+|---|---|
+| Content type | Text, or images & video frames |
+| Languages | Text only: codes such as `en`, `de`, or `*` |
+| Method, URL | `POST`, `PUT` or `GET`. Placeholders in the URL are URL-encoded |
+| Headers | One `Name: value` per line, e.g. `Authorization: Bearer …` |
+| Body type | `json` (template), `form` / `multipart` (`name=value` lines), `raw` (the text or image bytes as the body) |
+| Body template | Placeholders `{{text}}`, `{{image}}` (multipart file), `{{image_base64}}`, `{{image_data_url}}`, `{{image_url}}`, `{{mime}}`. In JSON they become JSON strings |
+| Answer format | `number`: a value at a path (`result.ai_probability`, `[0].score`, `$.a.b`). `labels`: a Hugging Face-style list `[{"label","score"}]` (also `[[…]]`, `{"labels":[],"scores":[]}`, `{"AI":0.9}`); the named label(s) are added up |
+| Value for 100 %, value means | `1` for probabilities, `100` for percentages; "human" inverts the score |
+| Show % from | Below this, the badge says `AI ?` and the tooltip shows the raw score (like the on-device text models). 0 = always show |
+| Timeout | Seconds |
+
+Templates in the options cover the common shapes: JSON in / probability out, Hugging Face-style label lists for text and images
+(raw upload), multipart upload, and base64 in JSON. A **Test** button sends a short sample text or a small generated image and shows the answer.
+
+Rules:
+- For each text or image the **first enabled** matching detector is used (order with ↑). If it fails, times out or the per-page limit is reached,
+  the on-device check is used instead, and that fallback result is not cached.
+- Requests are sent without cookies. Plain `http://` is only accepted for localhost and the local network.
+- Detectors that only take `{{image_url}}` cannot check video frames (a frame has no address) and report `AI –` for them.
+- Results are cached under a tag derived from the request and answer settings (not from the headers, so a new token keeps the cache).
 
 ## Models: download and updates
 All models come from Hugging Face. None of them are in the install file, because together they exceed Mozilla's 200 MB signing limit.
@@ -100,8 +123,8 @@ You can optionally sync them with a server; see `SYNC.md`, plus a reference serv
 ## Known limits
 - **Video:** only the visible frame is screenshotted (via `tabs.captureVisibleTab`), once at load and once after playback starts. One frame plus JPEG recompression makes this weak. Video files with a plain http(s) source are also checked for metadata in their first 2 MB.
 - **Not scanned:** CSS background images, `<canvas>`, images inside iframes, and text shorter than the minimum length (default 400 characters).
-- **Privacy:** with keys set, the analysed content is sent to that provider. Image downloads use your cookies, just like the page does.
-- **Cost:** results are cached on disk and API calls are capped per page load (default 25).
+- **Privacy:** with a remote detector switched on, the analysed content of that type is sent to its server. Header values (tokens) are stored unencrypted in the browser profile, like all settings. Image downloads use your cookies, just like the page does.
+- **Load:** results are cached on disk and remote calls are capped per page load (default 25).
 
 ## Build
 Package the extension (everything except `server/` and `tools/`) as an `.xpi`:

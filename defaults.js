@@ -25,13 +25,9 @@ var AISCAN_DEFAULTS = {
       calibrationFile: "calibration.json", humanClass: 0, flagAt: 80, maxTokens: 512, enabled: true }
   ],
   autoUpdateModels: true,
-  textProvider: "pangram", // "pangram" | "gptzero" | "none"
-  pangramKey: "",
-  gptzeroKey: "",
-  imageProvider: "local", // "local" | "sightengine" | "none"
   localImageModel: true,
-  sightengineUser: "",
-  sightengineSecret: "",
+  // Remote detectors you add yourself (see remote.js). Empty: nothing leaves the device except model downloads.
+  remoteDetectors: [],
   maxApiCallsPerPage: 25,
   syncEnabled: false,
   syncUrl: "",

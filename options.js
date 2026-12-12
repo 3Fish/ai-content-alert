@@ -1,5 +1,5 @@
 "use strict";
-const FIELDS = Object.keys(AISCAN_DEFAULTS).filter(k => !["enabled", "disabledHosts", "textModels"].includes(k));
+const FIELDS = Object.keys(AISCAN_DEFAULTS).filter(k => !["enabled", "disabledHosts", "textModels", "remoteDetectors"].includes(k));
 
 /* ---------- text model list ---------- */
 const TM_KEYS = ["id", "name", "languages", "repo", "enabled", "modelFile", "tokenizerFile", "tokenizerConfigFile",
@@ -69,6 +69,89 @@ document.getElementById("resetTextModels").onclick = () => {
   if (confirm("Replace the text model list with the two default models?")) renderTextModels(AISCAN_DEFAULTS.textModels);
 };
 
+/* ---------- remote detector list ---------- */
+const RD_KEYS = Object.keys(REMOTE_BLANK);
+const RD_NUM = ["scoreScale", "flagAt", "timeoutSec"];
+
+function renderRemote(list) {
+  const box = document.getElementById("remoteDetectors");
+  box.textContent = "";
+  for (const d of list) addRemoteCard(d);
+}
+function addRemoteCard(d, urlHint) {
+  const card = document.getElementById("remoteTpl").content.firstElementChild.cloneNode(true);
+  d = Object.assign({}, REMOTE_BLANK, d);
+  for (const k of RD_KEYS) {
+    const el = card.querySelector(".f-" + k);
+    if (!el) continue;
+    if (k === "enabled") el.checked = !!d.enabled;
+    else if (k === "languages") el.value = (d.languages || []).join(", ");
+    else el.value = d[k];
+  }
+  if (urlHint) card.querySelector(".f-url").placeholder = urlHint;
+  const syncMedia = () => { card.querySelector(".langs").style.visibility = card.querySelector(".f-media").value === "text" ? "" : "hidden"; };
+  card.querySelector(".f-media").addEventListener("change", syncMedia);
+  syncMedia();
+  card.querySelector(".rm").onclick = () => card.remove();
+  card.querySelector(".up").onclick = () => { if (card.previousElementSibling) card.parentNode.insertBefore(card, card.previousElementSibling); };
+  card.querySelector(".test").onclick = async () => {
+    const res = card.querySelector(".res");
+    let d;
+    try { d = readRemoteCard(card, 0); } catch (e) { res.style.color = "#c62828"; res.textContent = e.message; return; }
+    res.style.color = ""; res.textContent = "Sending a sample…";
+    const r = await browser.runtime.sendMessage({ type: "testRemote", detector: d });
+    res.style.color = r.ok ? "#2e7d32" : "#c62828";
+    res.textContent = r.ok
+      ? `Works: AI ${r.score}%${r.shown == null ? " (below \"show % from\": badge would say AI ?)" : ""} — ${r.summary}\nAnswer: ${r.raw}`
+      : `Failed: ${r.error}${r.raw ? "\nAnswer: " + r.raw : ""}`;
+  };
+  document.getElementById("remoteDetectors").append(card);
+  return card;
+}
+function readRemoteCard(card, i) {
+  const d = {};
+  for (const k of RD_KEYS) {
+    const el = card.querySelector(".f-" + k);
+    if (!el) continue;
+    if (k === "enabled") d[k] = el.checked;
+    else if (k === "languages") d[k] = el.value.split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
+    else if (RD_NUM.includes(k)) d[k] = el.value === "" ? REMOTE_BLANK[k] : Number(el.value);
+    else if (k === "headers" || k === "body") d[k] = el.value.trim();
+    else d[k] = el.value.trim();
+  }
+  if (!d.id) d.id = slug("r-" + (d.name || d.media + (i + 1)));
+  if (d.media !== "text") d.languages = ["*"];
+  const v = validateRemoteDetector(d, i);
+  card.querySelector(".f-id").value = v.id;
+  return v;
+}
+function collectRemote() {
+  const out = [], ids = new Set();
+  document.querySelectorAll("#remoteDetectors .rd").forEach((card, i) => {
+    const d = readRemoteCard(card, i);
+    if (ids.has(d.id)) throw new Error(`${d.name || d.id}: ID "${d.id}" is used twice`);
+    ids.add(d.id);
+    out.push(d);
+  });
+  return out;
+}
+document.getElementById("addRemote").onclick = () => addRemoteCard({}).querySelector(".f-name").focus();
+{
+  const sel = document.getElementById("remotePreset");
+  for (const p of REMOTE_PRESETS) {
+    const o = document.createElement("option");
+    o.value = p.key; o.textContent = p.title;
+    sel.append(o);
+  }
+  sel.onchange = () => {
+    const p = REMOTE_PRESETS.find(x => x.key === sel.value);
+    sel.value = "";
+    if (!p) return;
+    const { urlHint, ...set } = p.set;
+    addRemoteCard(Object.assign({}, set, { name: "", enabled: false }), urlHint).querySelector(".f-name").focus();
+  };
+}
+
 (async () => {
   const s = await browser.storage.local.get(AISCAN_DEFAULTS);
   for (const k of FIELDS) {
@@ -78,6 +161,7 @@ document.getElementById("resetTextModels").onclick = () => {
     else el.value = s[k];
   }
   renderTextModels(s.textModels);
+  renderRemote(s.remoteDetectors);
 })();
 
 /* Simple settings save as soon as they change, and follow changes made elsewhere (e.g. the popup),
@@ -109,7 +193,7 @@ document.getElementById("save").onclick = async () => {
     else if (el.type === "number") out[k] = Number.isFinite(parseFloat(el.value)) ? Math.max(0, parseFloat(el.value)) : AISCAN_DEFAULTS[k];
     else out[k] = el.value.trim();
   }
-  try { out.textModels = collectTextModels(); }
+  try { out.textModels = collectTextModels(); out.remoteDetectors = collectRemote(); }
   catch (e) {
     const m = document.getElementById("saved");
     m.style.color = "#c62828"; m.textContent = "Not saved: " + e.message;

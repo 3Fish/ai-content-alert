@@ -10,8 +10,8 @@
   $("enabled").checked = s.enabled;
   $("site").checked = !s.disabledHosts.includes(host);
   $("site").disabled = !host;
-  $("warn").hidden = !!(s.pangramKey || s.gptzeroKey);
-  $("warn").textContent = "No text API key set — the on-device text check misses many AI texts.";
+  $("warn").hidden = (s.remoteDetectors || []).some(d => d.enabled && d.media === "text");
+  $("warn").textContent = "No remote text detector set up — the on-device text check misses many AI texts.";
   const ms = await browser.runtime.sendMessage({ type: "modelStatus" });
   const notes = Object.values(ms).map(st =>
     st.status === "downloading" || st.status === "updating" ? `${st.label}: downloading ${Math.round(st.progress * 100)}%`

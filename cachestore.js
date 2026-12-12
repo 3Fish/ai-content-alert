@@ -219,6 +219,24 @@ class BucketCache {
     });
   }
 
+  /** Removes every entry for which pred(entry) is true. Returns how many were removed. */
+  deleteWhere(pred) {
+    return this.mutate(async () => {
+      await this.loadAll();
+      let n = 0;
+      for (let i = 0; i < this.meta.capacity; i++) {
+        const keep = this.table[i].filter(e => !pred(e));
+        if (keep.length === this.table[i].length) continue;
+        n += this.table[i].length - keep.length;
+        this.table[i] = keep;
+        this.markDirty(i);
+      }
+      this.meta.size -= n;
+      if (n) await this.flush();
+      return n;
+    });
+  }
+
   /* ---------- sync support ---------- */
   /** Entries created or changed locally since the last push (not local-only, not from the server). */
   async pendingChanges(filter) {

@@ -22,15 +22,15 @@
   <div class="note">
     <b>Read this first.</b> No detector is reliable on its own. A badge is a hint, not proof.
     <b>AI ?</b> means "no evidence either way" — <i>not</i> "made by a human".
-    With API keys set, every analysed text, image and video frame is <b>sent to that provider</b>.
+    With a remote detector switched on, every analysed text, image or video frame of that type is <b>sent to the server you entered</b>.
   </div>
 
   <fieldset>
     <legend>Badge sources</legend>
     <div class="legend">
       <p><span style="background:#c62828">AI 99% M</span> <b>M</b> = embedded provenance metadata (C2PA / IPTC / generator tags). Strong evidence, but it is usually stripped.</p>
-      <p><span style="background:#f2a900;color:#111">AI 54% A</span> <b>A</b> = detection API (Pangram, GPTZero or Sightengine).</p>
-      <p><span style="background:#616161">AI ?</span> Checked, but no evidence either way. <span style="background:rgba(97,97,97,.55)">AI –</span> Not checked by a detector (no API key for this content type).</p>
+      <p><span style="background:#f2a900;color:#111">AI 54% A</span> <b>A</b> = a remote detector you added below. As good as that service, no better.</p>
+      <p><span style="background:#616161">AI ?</span> Checked, but no evidence either way. <span style="background:rgba(97,97,97,.55)">AI –</span> Not checked by a detector (none set up for this content type or language).</p>
       <p><span style="background:#2e7d32">AI 4% L</span> <b>L</b> = on-device image model. Medium strength, nothing leaves your computer.</p>
       <p><span style="background:#2e7d32;outline:1px dashed #fff;outline-offset:-3px">AI ~22% H</span> <b>H</b> = local style heuristic (dashed). Weak — do not judge anything by it.</p>
     </div>
@@ -58,22 +58,15 @@
       <span class="hint">Shorter paragraphs are scored together with their neighbours. 400+ recommended.</span></label>
     <label>Minimum image size (pixels, natural size)
       <input type="number" id="minImageSize" min="32" step="10"></label>
-    <label>Max API calls per page load
+    <label>Max remote detector calls per page load
       <input type="number" id="maxApiCallsPerPage" min="0" step="5">
-      <span class="hint">Protects your quota on infinite-scroll pages.</span></label>
+      <span class="hint">Protects your server (or quota) on infinite-scroll pages. Over the limit, the on-device check is used.</span></label>
   </fieldset>
 
   <fieldset>
     <legend>Text detection</legend>
-    <label>Provider
-      <select id="textProvider">
-        <option value="pangram">Pangram (best independent results)</option>
-        <option value="gptzero">GPTZero</option>
-        <option value="none">None (heuristic only)</option>
-      </select></label>
-    <label>Pangram API key <input type="password" id="pangramKey" autocomplete="off"></label>
-    <label>GPTZero API key <input type="password" id="gptzeroKey" autocomplete="off"></label>
-    <label><input type="checkbox" id="localTextModel"> Use the on-device text check when no API key is set (English and German, see "Models" below)</label>
+    <label><input type="checkbox" id="localTextModel"> Use the on-device text check (English and German preset, see "Models" below).
+      A remote text detector for the text's language goes first; this check is the fallback.</label>
     <p class="hint">Fakespot RoBERTa model (Apache-2.0). In our small test it wrongly flagged 1 of 65 human texts and caught all ChatGPT (2022) texts,
       but none of 9 texts from a current model. So it shows a percentage only at 80 % or more; otherwise the badge says <b>AI ?</b>.</p>
     <label><input type="checkbox" id="textHeuristic"> Show the old style heuristic when nothing else is available (not recommended: measured no better than chance)</label>
@@ -81,20 +74,75 @@
 
   <fieldset>
     <legend>Image &amp; video detection</legend>
-    <label>Detector
-      <select id="imageProvider">
-        <option value="local">On-device model (free, nothing is uploaded)</option>
-        <option value="sightengine">Sightengine API (needs key below)</option>
-        <option value="none">None (metadata only)</option>
-      </select></label>
-    <label><input type="checkbox" id="localImageModel"> Allow the on-device image model (see "Models" below)</label>
+    <label><input type="checkbox" id="localImageModel"> Use the on-device image model (free, nothing is uploaded; see "Models" below).
+      An enabled remote image detector goes first; this model is the fallback. With both off, only file metadata is checked.</label>
     <p class="hint">On-device model: Community Forensics ViT, "fev" v13 fine-tune (MIT). Its published tests: catches ~76% of images
       from the newest generators, wrongly flags ~10% of real web images, weak on human-made digital art. Roughly 1–3 s per image.</p>
-    <h4>Sightengine</h4>
-    <label>API user <input type="text" id="sightengineUser" autocomplete="off"></label>
-    <label>API secret <input type="password" id="sightengineSecret" autocomplete="off"></label>
-    <p class="hint">Images: the file is uploaded. Videos: a screenshot of the visible frame is uploaded (works even for streaming sites).
-      Each image costs several Sightengine "operations" — the free tier runs out quickly.</p>
+  </fieldset>
+
+  <fieldset>
+    <legend>Remote detectors</legend>
+    <p class="hint">Connect any classifier that answers over HTTP: your own server, a model served on your computer or network,
+      or a service you trust. A detector is described like a REST call: address, method, headers, a body with placeholders,
+      and where the score is in the JSON answer. For each text or image, the <b>first enabled</b> detector of the right type
+      (and, for text, language) is used. If it fails or the per-page limit is reached, the on-device check takes over.
+      Images: the file is sent. Videos: a screenshot of the visible frame is sent.</p>
+    <details class="hint"><summary>Placeholders and answer formats</summary>
+      <p><code>{{text}}</code> the text ·
+        <code>{{image}}</code> the image as a file (multipart only) ·
+        <code>{{image_base64}}</code> image bytes, base64 ·
+        <code>{{image_data_url}}</code> <code>data:image/…;base64,…</code> ·
+        <code>{{image_url}}</code> the image's web address (not available for video frames) ·
+        <code>{{mime}}</code> image type.<br>
+        In JSON bodies a placeholder becomes a JSON string, quoted or not: <code>{"text": "{{text}}"}</code>.
+        In the URL it is URL-encoded. Form and multipart bodies: one <code>name=value</code> per line.
+        Body type <i>raw</i> sends the text or the image bytes as the whole body.</p>
+      <p><b>Answer: number</b> — a value at a path such as <code>ai_probability</code>, <code>result.score</code> or <code>[0].score</code>.
+        <b>Answer: labels</b> — a list like <code>[{"label": "AI", "score": 0.93}, …]</code> (the format of Hugging Face text and image
+        classifiers; <code>[[…]]</code>, <code>{"labels": […], "scores": […]}</code> and <code>{"AI": 0.93}</code> work too);
+        name the label(s) to read, several are added up.
+        "Value for 100 %" is 1 for probabilities, 100 for percentages. If the value means "human", choose that and it is inverted.</p>
+      <p>Headers carry credentials, e.g. <code>Authorization: Bearer …</code>. They are stored unencrypted in this browser profile, like all settings.
+        Plain <code>http://</code> is only accepted for localhost and the local network.</p>
+    </details>
+    <div id="remoteDetectors"></div>
+    <p><button type="button" id="addRemote">Add remote detector</button>
+      <select id="remotePreset" style="width:auto">
+        <option value="">… or start from a template</option>
+      </select></p>
+    <p class="hint">"Show % from": below this score the badge says <b>AI ?</b> and the tooltip gives the raw score.
+      Use it when the detector is precise but misses a lot (as the on-device text models do). 0 shows every score.
+      Results are cached per detector configuration; changing the address, body or answer settings starts a fresh cache.
+      Changes here need <b>Save</b>. "Test" sends a short sample text or a small generated image.</p>
+    <template id="remoteTpl">
+      <div class="rd" style="border:1px solid #ddd;border-radius:6px;padding:8px 10px;margin:8px 0">
+        <div style="display:flex;gap:8px;align-items:center">
+          <label style="margin:0"><input type="checkbox" class="f-enabled"> on</label>
+          <input type="text" class="f-name" placeholder="Name" style="flex:2">
+          <select class="f-media" style="flex:1"><option value="text">Text</option><option value="image">Images &amp; video frames</option></select>
+          <button type="button" class="up" title="Move up">↑</button>
+          <button type="button" class="rm" title="Remove">✕</button>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:6px;font-size:12px">
+          <label style="margin:0">Method<select class="f-method"><option>POST</option><option>PUT</option><option>GET</option></select></label>
+          <label style="grid-column:span 3;margin:0">URL<input type="text" class="f-url" placeholder="https://…" autocomplete="off"></label>
+          <label style="grid-column:span 2;margin:0">Headers (one <code>Name: value</code> per line)<textarea class="f-headers" rows="2" style="width:100%;box-sizing:border-box" autocomplete="off" spellcheck="false"></textarea></label>
+          <label style="margin:0">Body type<select class="f-bodyType"><option value="json">JSON</option><option value="form">Form (urlencoded)</option><option value="multipart">Multipart (file upload)</option><option value="raw">Raw text / image bytes</option></select></label>
+          <label style="margin:0">ID (a-z, 0-9, -)<input type="text" class="f-id"></label>
+          <label style="grid-column:span 4;margin:0">Body template<textarea class="f-body" rows="2" style="width:100%;box-sizing:border-box;font-family:monospace" spellcheck="false"></textarea></label>
+          <label style="margin:0">Answer format<select class="f-responseFormat"><option value="number">Number at a path</option><option value="labels">Label/score list</option></select></label>
+          <label style="margin:0">Path in the answer<input type="text" class="f-scorePath" placeholder="(whole answer)"></label>
+          <label style="margin:0">Label(s) to read<input type="text" class="f-labels" placeholder="e.g. AI, LABEL_1"></label>
+          <label style="margin:0">The value means<select class="f-scoreMeans"><option value="ai">AI</option><option value="human">Human</option></select></label>
+          <label style="margin:0">Value for 100 %<input type="number" class="f-scoreScale" min="0" step="any"></label>
+          <label style="margin:0">Show % from (0–100)<input type="number" class="f-flagAt" min="0" max="100"></label>
+          <label style="margin:0">Timeout (s)<input type="number" class="f-timeoutSec" min="1" max="300"></label>
+          <label class="langs" style="margin:0">Languages (text)<input type="text" class="f-languages" placeholder="* or en, de"></label>
+        </div>
+        <div style="margin-top:6px;font-size:12px"><button type="button" class="test">Test</button>
+          <span class="res" style="white-space:pre-wrap"></span></div>
+      </div>
+    </template>
   </fieldset>
 
   <fieldset>
@@ -164,6 +212,7 @@
   <button id="save">Save</button><span id="saved"></span>
 
   <script src="defaults.js"></script>
+  <script src="remote.js"></script>
   <script src="options.js"></script>
 </body>
 </html>
