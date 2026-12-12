@@ -1,6 +1,7 @@
 {
   "name": "ai-content-badges-tests",
   "private": true,
+  "license": "GPL-3.0-or-later",
   "description": "Tests for AI Content Badges. Run: cd tests && npm install && npm test",
   "scripts": {
     "test": "node --test --test-concurrency=1 *.test.js"

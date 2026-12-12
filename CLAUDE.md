@@ -4,7 +4,9 @@ Firefox extension (Manifest V2, Firefox ≥ 142) that marks text, images and vid
 with a badge such as `AI 90% L`. The letter is the source of the number. Written in plain JS,
 no build step except `lib/tokenizers.min.js` (an esbuild bundle of `@huggingface/tokenizers@0.2.0`, reproducible byte for byte with
 `tools/build-tokenizers`: `npm ci && npm run verify`). `ort/` is unmodified `onnxruntime-web@1.31.1` `dist/` files.
-Licence: PolyForm Noncommercial 1.0.0 (`LICENSE`, `NOTICE`), chosen by Dirk: free use, no commercial use.
+Licence: GPL-3.0-or-later (`LICENSE` = canonical GNU text, `NOTICE`), chosen by Dirk: anyone incl. companies may use it,
+changes must be published under the same licence. He first wanted "derivatives must be free of charge"; no standard licence
+does that (GPL allows selling; Commons Clause add-ons are legally contested), so he chose GPL knowingly.
 Owner: Dirk Peters (GitHub `3Fish`). He prefers direct, critical answers, uncomfortable truths first,
 and claims marked as certain / likely / guess. Never invent numbers or APIs.
 
@@ -65,7 +67,7 @@ Not yet covered by committed tests (approach that worked earlier):
 - German PR #1: wait for merge, then update the default and migrate saved settings.
 - Remote detectors are tested only against a local Node test server, not against a real classifier server.
 - Publishing on AMO: the `syncShareUrls` option probably needs its own `data_collection_permissions` entry; a privacy policy
-  (remote detectors send page content to user-configured servers) is probably expected. AMO licence field: custom licence (PolyForm NC is not in AMO's list, unverified).
+  (remote detectors send page content to user-configured servers) is probably expected. AMO licence field: GPL-3.0.
 - Possible next features discussed: right-click "check this text with a remote detector";
   a grey raw score on `?` badges (Dirk did not ask for it; off by default if added).
 - Extend `tests/` to the model code (real ONNX inference), content script and sync.

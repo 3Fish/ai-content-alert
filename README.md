@@ -154,12 +154,9 @@ Models are downloaded at run time from Hugging Face as data (ONNX weights, token
 SHA-256 / git hash the Hub reports (`models.js`). No code is downloaded.
 
 ## Licence
-The project's own code: [PolyForm Noncommercial License 1.0.0](LICENSE) (SPDX `PolyForm-Noncommercial-1.0.0`).
-Free to use, change and share for any noncommercial purpose: personal use, research, hobby projects, and use by charities,
-schools, public research organisations and government institutions. Commercial use needs a separate licence from the author.
-This is a source-available licence, not an OSI-approved open-source licence.
-
-Required Notice: Copyright (c) 2026 Dirk Peters (https://github.com/3Fish/ai-content-alert)
+Copyright (C) 2026 Dirk Peters. Licensed under the [GNU General Public License v3.0 or later](LICENSE) (SPDX `GPL-3.0-or-later`).
+Anyone, companies included, may use the add-on for any purpose. Whoever distributes it, changed or not, must pass on the
+complete source code under the same licence. See `NOTICE`.
 
 ## Third-party code
 These keep their own licences (see `NOTICE`):

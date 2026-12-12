@@ -2,7 +2,7 @@
   "name": "ai-content-badges-build-tokenizers",
   "private": true,
   "description": "Rebuilds lib/tokenizers.min.js byte for byte. See README.md.",
-  "license": "PolyForm-Noncommercial-1.0.0",
+  "license": "GPL-3.0-or-later",
   "scripts": {
     "build": "node build.js",
     "verify": "node build.js --verify"

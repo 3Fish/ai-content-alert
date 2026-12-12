@@ -1,7 +1,18 @@
-Required Notice: Copyright (c) 2026 Dirk Peters (https://github.com/3Fish/ai-content-alert)
+AI Content Badges — marks possibly AI-made text, images and videos on web pages.
+Copyright (C) 2026 Dirk Peters (https://github.com/3Fish/ai-content-alert)
 
-The project's own code is licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE).
-Third-party parts keep their own licences:
+This program is free software: you can redistribute it and/or modify it under the terms of the
+GNU General Public License as published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License along with this program (LICENSE).
+If not, see <https://www.gnu.org/licenses/>.
+
+Third-party parts keep their own licences (both are compatible with GPL-3.0):
 - ort/                     ONNX Runtime Web 1.31.1, MIT (ort/LICENSE)
 - lib/tokenizers.min.js    @huggingface/tokenizers 0.2.0, Apache-2.0 (lib/tokenizers.LICENSE)
-Models downloaded at run time are not part of this software; each has the licence stated in its Hugging Face repository.
+Models downloaded at run time are not part of this program; each has the licence stated in its Hugging Face repository.
