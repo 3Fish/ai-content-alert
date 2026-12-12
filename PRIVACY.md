@@ -1,7 +1,5 @@
 # Privacy policy — AI Content Badges
 
-*Draft written with Claude; to be reviewed by the author. Not legal advice. Last updated: 2026-12-12.*
-
 AI Content Badges is a Firefox add-on by Dirk Peters (https://github.com/3Fish/ai-content-alert).
 The author runs **no server** for this add-on and **receives no data** from it: no analytics, no telemetry, no accounts, no ads.
 
