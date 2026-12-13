@@ -17,12 +17,13 @@ var AISCAN_DEFAULTS = {
   textModels: [
     { id: "en-fakespot", name: "Fakespot RoBERTa", languages: ["en"], repo: "hbhanushali/fakespot-ai-detector-onnx",
       modelFile: "onnx/model_quantized.onnx", tokenizerFile: "tokenizer.json", tokenizerConfigFile: "tokenizer_config.json",
-      calibrationFile: "", humanClass: 0, flagAt: 80, maxTokens: 512, enabled: true },
+      calibrationFile: "", humanClass: 0, flagAt: 80, maxTokens: 512, joinLines: false, enabled: true },
     { id: "de-mmbert", name: "mmBERT-small (German)", languages: ["de"],
-      // The ONNX file is in pull request #1 until the author merges it; then drop "@refs/pr/1".
-      repo: "aliissa824/german-academic-ai-text-mmbert-small@refs/pr/1",
+      repo: "aliissa824/german-academic-ai-text-mmbert-small",
       modelFile: "onnx/model_quantized.onnx", tokenizerFile: "tokenizer.json", tokenizerConfigFile: "tokenizer_config.json",
-      calibrationFile: "calibration.json", humanClass: 0, flagAt: 80, maxTokens: 512, enabled: true }
+      // joinLines: none of its human training texts had line breaks, so it learned them as an AI signal
+      // (model author: 85 % of human texts split into paragraphs were flagged). Score it on one line.
+      calibrationFile: "calibration.json", humanClass: 0, flagAt: 80, maxTokens: 512, joinLines: true, enabled: true }
   ],
   autoUpdateModels: true,
   localImageModel: true,

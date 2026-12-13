@@ -51,12 +51,16 @@ async function migrateSettings() {
 async function migrateTextModels() {
   const old = await browser.storage.local.get(["modelRepoTextEn", "modelRepoTextDe", "textModels", "modelRecords"]);
   if (old.textModels) {
-    // v0.8.0 expected the German model of PR #1 in the repo's top folder; the PR now has it in onnx/.
+    const DE_REPO = "aliissa824/german-academic-ai-text-mmbert-small";
     let changed = false;
     for (const e of old.textModels) {
-      if (e.id === "de-mmbert" && /^aliissa824\/german-academic-ai-text-mmbert-small/.test(e.repo || "") && e.modelFile === "model_quantized.onnx") {
-        e.modelFile = "onnx/model_quantized.onnx"; changed = true;
-      }
+      if (e.id !== "de-mmbert" || !(e.repo === DE_REPO || (e.repo || "").startsWith(DE_REPO + "@"))) continue;
+      // v0.8.0 expected the German model of PR #1 in the repo's top folder; the PR now has it in onnx/.
+      if (e.modelFile === "model_quantized.onnx") { e.modelFile = "onnx/model_quantized.onnx"; changed = true; }
+      // v0.12.3: PR #1 is merged, use the main branch.
+      if (e.repo === DE_REPO + "@refs/pr/1") { e.repo = DE_REPO; changed = true; }
+      // v0.12.3: this model takes line breaks as an AI signal (see defaults.js). Set only once, so a user's "off" stays.
+      if (e.joinLines === undefined) { e.joinLines = true; changed = true; }
     }
     if (changed) await browser.storage.local.set({ textModels: old.textModels });
     return;

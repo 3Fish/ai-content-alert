@@ -55,6 +55,10 @@ test("add a detector from a template, test it and save it", async () => {
   $("#save").click(); await tick();
   assert.equal($("#saved").textContent, "Saved.");
   assert.equal(requested.length, 0, "a disabled detector needs no consent");
+  // The "line breaks" checkbox shows the default and is saved per text model.
+  assert.equal($('#textModels .tm[data-id="de-mmbert"] .f-joinLines').checked, true);
+  assert.equal($('#textModels .tm[data-id="en-fakespot"] .f-joinLines').checked, false);
+  assert.deepEqual(store.textModels.map(m => m.joinLines), [false, true]);
 
   // Enabling an image detector that sends image addresses asks for both permissions on Save.
   sel.value = "image-json-b64";

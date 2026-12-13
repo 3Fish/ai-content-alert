@@ -47,7 +47,8 @@ function modelSpec(kind) {
   if (!e) return null;
   const files = { model: e.modelFile, tokenizer: e.tokenizerFile, tokenizerConfig: e.tokenizerConfigFile };
   if (e.calibrationFile) files.calibration = e.calibrationFile;
-  return { label: e.name || e.id, files, tagBase: e.id, text: e };
+  // The tag names the input handling too: results scored with line breaks must not be reused without them.
+  return { label: e.name || e.id, files, tagBase: e.id + (e.joinLines ? "-j" : ""), text: e };
 }
 
 function modelKinds() {

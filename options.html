@@ -191,6 +191,8 @@
           <label style="margin:0">Calibration (optional)<input type="text" class="f-calibrationFile"></label>
           <label style="margin:0">"Human" class index<input type="number" class="f-humanClass" min="0" max="20"></label>
           <label style="margin:0">Max tokens<input type="number" class="f-maxTokens" min="16" max="8192"></label>
+          <label style="grid-column:span 4;margin:0" title="For models trained on texts without line breaks: they take line breaks as a sign of AI.">
+            <input type="checkbox" class="f-joinLines"> Replace line breaks with spaces before checking</label>
         </div>
       </div>
     </template>

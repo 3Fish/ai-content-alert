@@ -73,7 +73,7 @@ All models come from Hugging Face. None of them are in the install file, because
 |---|---|---|
 | Images & video frames | `angelhd25/ull-ai-image-detector` | 88 MB |
 | Text, English | `hbhanushali/fakespot-ai-detector-onnx` | 129 MB |
-| Text, German | `aliissa824/german-academic-ai-text-mmbert-small@refs/pr/1` (pull request, until merged; file in `onnx/`) | 176 MB |
+| Text, German | `aliissa824/german-academic-ai-text-mmbert-small` (file in `onnx/`) | 176 MB |
 
 ### Text models for any language
 Text models are a list in the options (Models → Text models). Each entry has:
@@ -81,6 +81,7 @@ Text models are a list in the options (Models → Text models). Each entry has:
 - **Repo:** an optional `@branch`, such as `@refs/pr/1`.
 - **File names:** the ONNX model, `tokenizer.json`, `tokenizer_config.json`, and an optional calibration JSON with a `temperature`.
 - **"Human" class:** the index of the model's output that means "human".
+- **Replace line breaks with spaces:** for models trained on texts without line breaks, which take a line break as a sign of AI. On for the German default.
 - **Threshold** and **max tokens**.
 
 The text's language is detected with Firefox's built-in detector (`browser.i18n.detectLanguage`). Word lists for English and German are a fallback. The first enabled model whose languages match is used.
@@ -95,7 +96,15 @@ No browser-ready copy of the German model is public. The folder `german-ai-text-
 2. Upload the folder's contents, keeping `onnx/model_quantized.onnx` in its subfolder: `huggingface-cli upload your-name/german-ai-text-mmbert-small-onnx ./german-ai-text-mmbert-small-onnx .`
 3. Enter the repo name in the options under Models → German text.
 
-The default already uses pull request #1 on the original repo, which adds the ONNX file as `onnx/model_quantized.onnx`. Once it is merged, drop the `@refs/pr/1` part of the repo. Uploading to your own repo is only needed if the PR is declined.
+The original repo now contains the ONNX file as `onnx/model_quantized.onnx` (our pull request #1, merged), and the default uses it. Uploading to your own repo is no longer needed.
+
+Limits, from the model's author:
+- **Line breaks:** none of the human training texts contained a line break, but most AI texts did, so the model learned line breaks as an AI signal.
+  In the author's tests, 85 % of human texts split into paragraphs were flagged as AI (4.6 % without line breaks).
+  The add-on therefore replaces all line breaks with spaces before this model scores a text (option "Replace line breaks with spaces").
+  Up to v0.12.2 it did not, and short paragraphs were joined with blank lines, so earlier German results could be wrong.
+- **Scope:** trained on German academic texts from four LLMs. It misses many texts from newer models, and on non-academic texts it flags human writing more often than in its own domain.
+  Its score is a hint, not proof.
 
 
 ## On-device image model
