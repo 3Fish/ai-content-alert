@@ -1,0 +1,251 @@
+{
+ "fev-v13": {
+  "web": {
+   "n": 54,
+   "aucCurrent": null,
+   "aucAll": null,
+   "thresholds": {
+    "0.5": {
+     "realFlagged": 0.037037037037037035,
+     "currentCaught": null,
+     "olderCaught": null
+    },
+    "0.65": {
+     "realFlagged": 0.037037037037037035,
+     "currentCaught": null,
+     "olderCaught": null
+    },
+    "0.8": {
+     "realFlagged": 0.037037037037037035,
+     "currentCaught": null,
+     "olderCaught": null
+    },
+    "0.9": {
+     "realFlagged": 0.037037037037037035,
+     "currentCaught": null,
+     "olderCaught": null
+    }
+   }
+  },
+  "frame": {
+   "n": 54,
+   "aucCurrent": null,
+   "aucAll": null,
+   "thresholds": {
+    "0.5": {
+     "realFlagged": 0.05555555555555555,
+     "currentCaught": null,
+     "olderCaught": null
+    },
+    "0.65": {
+     "realFlagged": 0.05555555555555555,
+     "currentCaught": null,
+     "olderCaught": null
+    },
+    "0.8": {
+     "realFlagged": 0.037037037037037035,
+     "currentCaught": null,
+     "olderCaught": null
+    },
+    "0.9": {
+     "realFlagged": 0.037037037037037035,
+     "currentCaught": null,
+     "olderCaught": null
+    }
+   }
+  },
+  "thumb": {
+   "n": 54,
+   "aucCurrent": null,
+   "aucAll": null,
+   "thresholds": {
+    "0.5": {
+     "realFlagged": 0.1111111111111111,
+     "currentCaught": null,
+     "olderCaught": null
+    },
+    "0.65": {
+     "realFlagged": 0.1111111111111111,
+     "currentCaught": null,
+     "olderCaught": null
+    },
+    "0.8": {
+     "realFlagged": 0.07407407407407407,
+     "currentCaught": null,
+     "olderCaught": null
+    },
+    "0.9": {
+     "realFlagged": 0.05555555555555555,
+     "currentCaught": null,
+     "olderCaught": null
+    }
+   }
+  }
+ },
+ "thermo-frontier": {
+  "web": {
+   "n": 54,
+   "aucCurrent": null,
+   "aucAll": null,
+   "thresholds": {
+    "0.5": {
+     "realFlagged": 0.2037037037037037,
+     "currentCaught": null,
+     "olderCaught": null
+    },
+    "0.65": {
+     "realFlagged": 0.18518518518518517,
+     "currentCaught": null,
+     "olderCaught": null
+    },
+    "0.8": {
+     "realFlagged": 0.12962962962962962,
+     "currentCaught": null,
+     "olderCaught": null
+    },
+    "0.9": {
+     "realFlagged": 0.12962962962962962,
+     "currentCaught": null,
+     "olderCaught": null
+    }
+   }
+  },
+  "frame": {
+   "n": 54,
+   "aucCurrent": null,
+   "aucAll": null,
+   "thresholds": {
+    "0.5": {
+     "realFlagged": 0.16666666666666666,
+     "currentCaught": null,
+     "olderCaught": null
+    },
+    "0.65": {
+     "realFlagged": 0.14814814814814814,
+     "currentCaught": null,
+     "olderCaught": null
+    },
+    "0.8": {
+     "realFlagged": 0.09259259259259259,
+     "currentCaught": null,
+     "olderCaught": null
+    },
+    "0.9": {
+     "realFlagged": 0.07407407407407407,
+     "currentCaught": null,
+     "olderCaught": null
+    }
+   }
+  },
+  "thumb": {
+   "n": 54,
+   "aucCurrent": null,
+   "aucAll": null,
+   "thresholds": {
+    "0.5": {
+     "realFlagged": 0.1111111111111111,
+     "currentCaught": null,
+     "olderCaught": null
+    },
+    "0.65": {
+     "realFlagged": 0.037037037037037035,
+     "currentCaught": null,
+     "olderCaught": null
+    },
+    "0.8": {
+     "realFlagged": 0.037037037037037035,
+     "currentCaught": null,
+     "olderCaught": null
+    },
+    "0.9": {
+     "realFlagged": 0.018518518518518517,
+     "currentCaught": null,
+     "olderCaught": null
+    }
+   }
+  }
+ },
+ "thermo-lowq": {
+  "web": {
+   "n": 54,
+   "aucCurrent": null,
+   "aucAll": null,
+   "thresholds": {
+    "0.5": {
+     "realFlagged": 0.24074074074074073,
+     "currentCaught": null,
+     "olderCaught": null
+    },
+    "0.65": {
+     "realFlagged": 0.16666666666666666,
+     "currentCaught": null,
+     "olderCaught": null
+    },
+    "0.8": {
+     "realFlagged": 0.14814814814814814,
+     "currentCaught": null,
+     "olderCaught": null
+    },
+    "0.9": {
+     "realFlagged": 0.09259259259259259,
+     "currentCaught": null,
+     "olderCaught": null
+    }
+   }
+  },
+  "frame": {
+   "n": 54,
+   "aucCurrent": null,
+   "aucAll": null,
+   "thresholds": {
+    "0.5": {
+     "realFlagged": 0.2037037037037037,
+     "currentCaught": null,
+     "olderCaught": null
+    },
+    "0.65": {
+     "realFlagged": 0.16666666666666666,
+     "currentCaught": null,
+     "olderCaught": null
+    },
+    "0.8": {
+     "realFlagged": 0.09259259259259259,
+     "currentCaught": null,
+     "olderCaught": null
+    },
+    "0.9": {
+     "realFlagged": 0.07407407407407407,
+     "currentCaught": null,
+     "olderCaught": null
+    }
+   }
+  },
+  "thumb": {
+   "n": 54,
+   "aucCurrent": null,
+   "aucAll": null,
+   "thresholds": {
+    "0.5": {
+     "realFlagged": 0.14814814814814814,
+     "currentCaught": null,
+     "olderCaught": null
+    },
+    "0.65": {
+     "realFlagged": 0.09259259259259259,
+     "currentCaught": null,
+     "olderCaught": null
+    },
+    "0.8": {
+     "realFlagged": 0.09259259259259259,
+     "currentCaught": null,
+     "olderCaught": null
+    },
+    "0.9": {
+     "realFlagged": 0.018518518518518517,
+     "currentCaught": null,
+     "olderCaught": null
+    }
+   }
+  }
+ }
+}
