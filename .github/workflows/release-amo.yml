@@ -1,0 +1,68 @@
+# .github/workflows/release-amo.yml
+# Publishes a new listed version on addons.mozilla.org when a tag "vX.Y.Z" is pushed.
+# Needs repository secrets AMO_JWT_ISSUER and AMO_JWT_SECRET
+# (https://addons.mozilla.org/developers/addon/api/key/).
+name: Release to AMO
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write   # to create the GitHub release
+
+concurrency:
+  group: amo-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Tag must match manifest version
+        run: |
+          V=$(node -p "require('./manifest.json').version")
+          [ "v$V" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME != manifest $V"; exit 1; }
+
+      - name: Tests
+        working-directory: tests
+        run: npm ci || npm install && npm test
+
+      - name: Tokenizer bundle is reproducible
+        working-directory: tools/build-tokenizers
+        run: npm ci && npm run verify
+
+      - name: Lint (0 errors expected)
+        run: >
+          npx --yes web-ext@10.10.0 lint --self-hosted
+          --ignore-files "tools/**" "tests/**" "web-ext-artifacts/**" "CLAUDE.md" ".github/**"
+
+      - name: Source archive for AMO review (minified ort/ and lib/ need it)
+        run: |
+          mkdir -p web-ext-artifacts
+          git archive --format=zip -o "web-ext-artifacts/source-$GITHUB_REF_NAME.zip" HEAD
+
+      - name: Submit to AMO (listed)
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: >
+          npx --yes web-ext@10.10.0 sign
+          --channel listed
+          --approval-timeout 0
+          --upload-source-code "web-ext-artifacts/source-$GITHUB_REF_NAME.zip"
+          --ignore-files "tools/**" "tests/**" "web-ext-artifacts/**" "CLAUDE.md" ".github/**"
+
+      - name: Unsigned package + source on the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          npx --yes web-ext@10.10.0 build --overwrite-dest \
+            --ignore-files "tools/**" "tests/**" "web-ext-artifacts/**" "CLAUDE.md" ".github/**"
+          gh release create "$GITHUB_REF_NAME" --generate-notes web-ext-artifacts/*.zip
