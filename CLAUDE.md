@@ -38,6 +38,7 @@ This is the product's most important rule. Every change must keep it.
 | `tools/german-model/` | Conversion script + model card for the German ONNX model (the 142 MB file is on Hugging Face, too big for git). |
 | `PRIVACY.md` | Privacy policy (draft, Dirk responsible). Stays in the repo because the AMO listing links to its public URL. |
 | `.github/workflows/release-amo.yml` | Release to AMO on a pushed tag `vX.Y.Z` (see "Releasing to AMO"). Added by Dirk. |
+| `tools/image-eval/` | Benchmark for image models (not packaged): Commons test set (`set.json`: 350 real pre-2022 images in 7 kinds, 471 AI images by generator), models pinned by revision + SHA-256 (`models.json`), ONNX Runtime Web WASM in Node, variants web / video frame / thumbnail, report with Wilson intervals. `parity.mjs` compares the add-on's canvas preprocessing (in Chromium) with the tool's sharp preprocessing. See its README. |
 | `tools/build-tokenizers/` | Reproducible build of `lib/tokenizers.min.js` (pinned versions, `npm run verify` compares byte for byte). Needed for AMO source review. |
 
 ## Models (defaults)
@@ -54,6 +55,11 @@ This is the product's most important rule. Every change must keep it.
   **Unclear whether the AI test texts contained line breaks** (10kGNAD articles have none, likely). If they did, the 4/13 may drop with `joinLines`. Re-measure with joined lines.
   Up to v0.12.2 the add-on fed the German model line breaks (paragraph breaks kept, short paragraphs joined with `\n\n`), so real-use false positives were likely much higher than measured.
 - Rejected: GPTTrace-150M (15/48 short human texts flagged; flags any German text; 0/5 long Claude texts), XLM-R "multilingual" (58/60 human flagged), tmr, e5-small-lora, ModernBERT-ai-detector.
+- Image models (`tools/image-eval`, **preliminary, 54 real images, nearly all photos, no AI images scored yet**):
+  real flagged at 0.65 on the Commons thumbnail: fev v13 2/54, Thermostatic frontier 19 %, low-quality 17 %
+  (matches the 16–18 % that Abacus.AI's Smaug card reports for Thermostatic on real photos).
+- Preprocessing: the add-on's canvas resize (localmodel.js, measured in Chromium) vs. the model cards' bicubic resize:
+  mean |Δp| 0.024, max 0.196 on 25 images, no verdict flip at 0.65. Not measured in Firefox.
 - Int8 in Firefox's WASM runtime differs slightly from native ONNX Runtime; choose thresholds on WASM scores.
 
 ## How to test
@@ -68,6 +74,12 @@ Not yet covered by committed tests (approach that worked earlier):
 
 ## Open items
 - German model: re-measure (human + AI texts) with `joinLines`; check whether the English Fakespot model has a similar line-break bias (not measured).
+- Image benchmark: Wikimedia blocks image downloads from this cloud environment's shared IP (HTTP 429, Retry-After 600,
+  persistent), so only 54 of 821 images are downloaded. Finish it on Dirk's machine (README in `tools/image-eval`).
+  Then decide: image model, separate model for video frames, and a threshold below which image badges say `AI ?`
+  (image badges currently show every %, unlike text; fev's card uses 0.65).
+- Candidates checked and rejected for on-device use: Smaug-AI-Image-Detector (439M params, no ONNX; possible as remote
+  detector), OpenFake-SwinV2 (CC-BY-NC, flags text graphics), DeMamba / ResNet50 video detectors (weak or tiny evaluations).
 - Remote detectors are tested only against a local Node test server, not against a real classifier server.
 - AMO: the add-on passed Mozilla's review (Dec 2026); ask Dirk which version number was approved.
   Listing text and reviewer notes stay out of the repo (Dirk's decision, v0.12.1); give such material to him directly.

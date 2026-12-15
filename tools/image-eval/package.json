@@ -1,0 +1,17 @@
+{
+  "name": "image-eval",
+  "private": true,
+  "type": "module",
+  "description": "Measures on-device AI-image detectors on a Wikimedia Commons test set (not part of the add-on).",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "set": "node --no-warnings build-set.mjs",
+    "models": "node --no-warnings fetch-models.mjs",
+    "score": "node --no-warnings score.mjs",
+    "report": "node report.mjs"
+  },
+  "dependencies": {
+    "onnxruntime-web": "1.31.1",
+    "sharp": "0.35.6"
+  }
+}

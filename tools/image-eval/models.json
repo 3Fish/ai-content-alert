@@ -1,0 +1,35 @@
+{
+  "fev-v13": {
+    "note": "Current add-on default (localmodel.js). Card: AI if P >= 0.65.",
+    "repo": "angelhd25/ull-ai-image-detector",
+    "revision": "88ae192e4001bcbbf6f02de75e033171e227b5b2",
+    "file": "commfor384_web_v13_fp32.onnx",
+    "sha256": "6ca91ded511f0cfbf3ded2a7b76e37f62273c42cb42c303b1faf4933c53beeef",
+    "mean": [0.48145466, 0.4578275, 0.40821073],
+    "std": [0.26862954, 0.26130258, 0.27577711],
+    "calibration": { "slope": 1, "intercept": 0 },
+    "cardThreshold": 0.65
+  },
+  "thermo-frontier": {
+    "note": "Thermostatic/community-forensics-frontier-detector-2026-08, MIT. Calibrated P = sigmoid(x - 0.7403).",
+    "repo": "Thermostatic/community-forensics-frontier-detector-2026-08",
+    "revision": "16db135220b318d811b207db576d90368980b595",
+    "file": "community_forensics_frontier_fp16.onnx",
+    "sha256": "d75791ba2fa59146025d342cfaafa9ddeab24af117642a94f752ee4c1619375d",
+    "mean": [0.485, 0.456, 0.406],
+    "std": [0.229, 0.224, 0.225],
+    "calibration": { "slope": 1.0, "intercept": -0.7403357915937764 },
+    "cardThreshold": 0.65
+  },
+  "thermo-lowq": {
+    "note": "Thermostatic/community-forensics-low-quality-detector-2026-08, MIT. Calibrated P = sigmoid(0.6352 x - 0.2643).",
+    "repo": "Thermostatic/community-forensics-low-quality-detector-2026-08",
+    "revision": "6fca3e7f4365363ee5c0fdb1a17d73917d54413d",
+    "file": "community_forensics_low_quality_fp16.onnx",
+    "sha256": "88ca8e90e5ab33e6e13887124614e14ba96d7c8cc9ecb21505b63cdc6549ff17",
+    "mean": [0.485, 0.456, 0.406],
+    "std": [0.229, 0.224, 0.225],
+    "calibration": { "slope": 0.6352260751077209, "intercept": -0.2643220522904507 },
+    "cardThreshold": 0.65
+  }
+}
