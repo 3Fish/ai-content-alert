@@ -37,6 +37,7 @@ This is the product's most important rule. Every change must keep it.
 | `options.*` / `popup.*` | Simple settings auto-save on change and follow external changes (fixes "Save" overwriting popup changes). Text model list and remote detector list need "Save" (validated); remote detectors have a "Test" button. Popup shows the version and the "findings only" state the open tab actually uses. |
 | `tools/german-model/` | Conversion script + model card for the German ONNX model (the 142 MB file is on Hugging Face, too big for git). |
 | `PRIVACY.md` | Privacy policy (draft, Dirk responsible). Stays in the repo because the AMO listing links to its public URL. |
+| `.github/workflows/release-amo.yml` | Release to AMO on a pushed tag `vX.Y.Z` (see "Releasing to AMO"). Added by Dirk. |
 | `tools/build-tokenizers/` | Reproducible build of `lib/tokenizers.min.js` (pinned versions, `npm run verify` compares byte for byte). Needed for AMO source review. |
 
 ## Models (defaults)
@@ -62,18 +63,33 @@ Not yet covered by committed tests (approach that worked earlier):
 - Background / model code: run the real files in Node with `vm` contexts and shims (`browser.storage`, `caches`, `fetch`),
   with `onnxruntime-web`'s `ort.node.min.mjs` (same WASM kernels as Firefox).
 - Content script and options page: jsdom with stubbed `IntersectionObserver`, `getBoundingClientRect`, image `complete/naturalWidth`.
-- Lint: `npx web-ext lint --self-hosted --ignore-files "tools/**" "tests/**" "web-ext-artifacts/**" "CLAUDE.md"`. Expect 0 errors and 1 warning (inside vendored ONNX Runtime).
+- Lint: `npx web-ext lint --self-hosted --ignore-files "tools/**" "tests/**" "web-ext-artifacts/**" "CLAUDE.md" ".github/**"`. Expect 0 errors and 1 warning (inside vendored ONNX Runtime).
 - **Never tested in a real Firefox by Claude.** Dirk tests manually. Ask him for screenshots and the console line `[AI Content Badges x.y.z] active · findings only: on/off`.
 
 ## Open items
 - German model: re-measure (human + AI texts) with `joinLines`; check whether the English Fakespot model has a similar line-break bias (not measured).
 - Remote detectors are tested only against a local Node test server, not against a real classifier server.
-- Publishing on AMO: not yet submitted. **Dirk does not want AMO submission material (listing text, reviewer notes, packaging script)
-  in the repo**; it was handed to him as a separate kit (v0.12.1). Keep such files out of the repo; give them to him directly. Dirk: account, API key, screenshots, real-Firefox test, review PRIVACY.md.
-  AMO licence: custom "GPL-3.0-or-later" (AMO only predefines GPL-3.0-only). If sync comes back, it needs `browsingActivity`/`websiteContent` consent too.
+- AMO: the add-on passed Mozilla's review (Dec 2026); ask Dirk which version number was approved.
+  Listing text and reviewer notes stay out of the repo (Dirk's decision, v0.12.1); give such material to him directly.
+  The release workflow is the exception: Dirk added it himself. AMO licence: custom "GPL-3.0-or-later"
+  (AMO only predefines GPL-3.0-only). If sync comes back, it needs `browsingActivity`/`websiteContent` consent too.
 - Possible next features discussed: right-click "check this text with a remote detector";
   a grey raw score on `?` badges (Dirk did not ask for it; off by default if added).
 - Extend `tests/` to the model code (real ONNX inference) and the content script.
+
+## Releasing to AMO
+Automated by `.github/workflows/release-amo.yml`; only a pushed tag starts it (pushes to `main` do not).
+1. Bump `version` in `manifest.json`, merge to `main`.
+2. `git tag vX.Y.Z && git push origin vX.Y.Z` — the tag must equal the manifest version, or the job stops.
+3. The job runs: tests (`tests/`), `npm run verify` in `tools/build-tokenizers`, web-ext lint, a source zip via `git archive`,
+   `web-ext@10.10.0 sign --channel listed --approval-timeout 0 --upload-source-code <zip>`, then a GitHub release
+   with the unsigned package and the source zip.
+- Secrets (repo settings, set by Dirk): `AMO_JWT_ISSUER`, `AMO_JWT_SECRET` (AMO API key page). Never put them in files.
+- "Listed" means submitted, not live: the minified `ort/` and `lib/tokenizers.min.js` mean every version goes to manual
+  review; AMO publishes it when approved. Nothing waits for that (`--approval-timeout 0`), so no signed `.xpi` is downloaded.
+- No release notes are sent (`--amo-metadata` not used, untested). A version number can only be used once on AMO:
+  if a submission fails after upload, bump the version instead of re-tagging.
+- `--ignore-files` in the workflow must match the lint command above; add new non-extension folders to both.
 
 ## Conventions
 - Bump `manifest.json` version for every delivered change; Dirk installs `.xpi` files via `about:debugging`.
