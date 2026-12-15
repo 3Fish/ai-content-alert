@@ -77,8 +77,9 @@ function localTextScore(text, route) {
   const kind = "text:" + entry.id;
   const job = textQueue.then(async () => {
     const { session, assets } = await getModel(kind);
-    // Keep line breaks: some models score differently without them.
-    const clean = text.replace(/[ \t ]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+    // Keep line breaks unless the model asks otherwise: some models score differently without them,
+    // others (trained on texts without line breaks) take every line break as an AI signal.
+    const clean = entry.joinLines ? text.replace(/\s+/g, " ").trim() : text.replace(/[ \t ]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
     const ids = assets.tokenizer.encode(clean).ids;
     const first = ids[0], last = ids[ids.length - 1], body = ids.slice(1, -1);
     const per = Math.max(16, entry.maxTokens - 2);

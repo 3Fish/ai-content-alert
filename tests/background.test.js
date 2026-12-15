@@ -29,7 +29,12 @@ before(async () => {
     textProvider: "pangram", pangramKey: "secret", gptzeroKey: "g", imageProvider: "none", sightengineUser: "u", sightengineSecret: "s2",
     // ... and v0.10 sync settings
     syncEnabled: true, syncUrl: "https://sync.example/", syncToken: "tok", syncIntervalMin: 15, syncHeuristic: false, syncShareUrls: true,
-    textModels: [],
+    // v0.12.2 German entry (pull request #1, no joinLines) and a user's own entry that must stay as it is.
+    textModels: [
+      { id: "de-mmbert", languages: ["de"], repo: "aliissa824/german-academic-ai-text-mmbert-small@refs/pr/1",
+        modelFile: "onnx/model_quantized.onnx", enabled: true },
+      { id: "de-own", languages: ["de"], repo: "me/my-model@refs/pr/1", modelFile: "m.onnx", enabled: false }
+    ],
     remoteDetectors: [det("rt", "text"), det("ri", "image", { bodyType: "raw", body: "" })]
   };
   let onMsg;
@@ -96,6 +101,25 @@ test("migration deletes the sync settings and results pulled from a sync server"
   const st = await vm.runInContext("storeReady", ctx);
   assert.equal(await st.get("t:m-text-en:" + FP_SHARED), undefined);
   assert.equal((await st.get("t:m-text-en:" + FP_KEEP)).detail, "keep");
+});
+
+test("migration: German model from the merged main branch, line breaks joined; other entries untouched", async () => {
+  const [de, own] = store.textModels;
+  assert.equal(de.repo, "aliissa824/german-academic-ai-text-mmbert-small");
+  assert.equal(de.joinLines, true);
+  assert.equal(own.repo, "me/my-model@refs/pr/1");
+  assert.equal(own.joinLines, undefined);
+  // A user's later "off" survives the next start.
+  de.joinLines = false;
+  await vm.runInContext("migrateTextModels()", ctx);
+  assert.equal(store.textModels[0].joinLines, false);
+});
+
+test("defaults: German model joins lines, English keeps them", () => {
+  const d = vm.runInContext("AISCAN_DEFAULTS.textModels", ctx);
+  assert.equal(d.find(e => e.id === "de-mmbert").joinLines, true);
+  assert.equal(d.find(e => e.id === "de-mmbert").repo, "aliissa824/german-academic-ai-text-mmbert-small");
+  assert.equal(d.find(e => e.id === "en-fakespot").joinLines, false);
 });
 
 test("video frame results are cached per video", async () => {

@@ -3,10 +3,10 @@ const FIELDS = Object.keys(AISCAN_DEFAULTS).filter(k => !["enabled", "disabledHo
 
 /* ---------- text model list ---------- */
 const TM_KEYS = ["id", "name", "languages", "repo", "enabled", "modelFile", "tokenizerFile", "tokenizerConfigFile",
-  "calibrationFile", "humanClass", "flagAt", "maxTokens"];
+  "calibrationFile", "humanClass", "flagAt", "maxTokens", "joinLines"];
 const TM_BLANK = { id: "", name: "", languages: [], repo: "", enabled: true, modelFile: "onnx/model_quantized.onnx",
   tokenizerFile: "tokenizer.json", tokenizerConfigFile: "tokenizer_config.json", calibrationFile: "",
-  humanClass: 0, flagAt: 80, maxTokens: 512 };
+  humanClass: 0, flagAt: 80, maxTokens: 512, joinLines: false };
 
 function renderTextModels(list) {
   const box = document.getElementById("textModels");
@@ -18,7 +18,7 @@ function addTextModelCard(m) {
   m = Object.assign({}, TM_BLANK, m);
   for (const k of TM_KEYS) {
     const el = card.querySelector(".f-" + k);
-    if (k === "enabled") el.checked = !!m.enabled;
+    if (k === "enabled" || k === "joinLines") el.checked = !!m[k];
     else if (k === "languages") el.value = m.languages.join(", ");
     else el.value = m[k];
   }
@@ -41,7 +41,7 @@ function collectTextModels() {
     const v = k => card.querySelector(".f-" + k);
     const m = {};
     for (const k of TM_KEYS) {
-      if (k === "enabled") m[k] = v(k).checked;
+      if (k === "enabled" || k === "joinLines") m[k] = v(k).checked;
       else if (k === "languages") m[k] = v(k).value.split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
       else if (["humanClass", "flagAt", "maxTokens"].includes(k)) m[k] = Number(v(k).value);
       else m[k] = v(k).value.trim();
