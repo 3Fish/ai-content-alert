@@ -50,3 +50,9 @@ download from a normal connection then. The API answers are cached, so `build-se
 
 `node parity.mjs [n]` runs the add-on's own `localmodel.js` preprocessing in Chromium (Playwright) and compares
 the fev v13 score with this tool's sharp preprocessing on n downloaded images. Chromium's canvas is not Firefox's.
+
+## Choosing a threshold
+
+`node threshold.mjs [targetFpr] [splits] [variant]` picks, on a random half of the images, the threshold at which
+`targetFpr` of the real images are flagged (on all variants, or only on `variant`), and measures real flagged and
+ai-current caught on the other half. Needs the scores in `cache/scores/`.

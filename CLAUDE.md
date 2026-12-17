@@ -63,6 +63,10 @@ This is the product's most important rule. Every change must keep it.
   (frame: 54 / 68 / 65 %; thumbnail: 43 / 65 / 62 %). Weak spots for all: digital art, CGI, illustrations
   (low-quality at 0.9: 18 %, 22 %, 18 % flagged); Midjourney, Canva, Gemini caught least.
   No case for a separate video model: frontier and low-quality are within each other's intervals on frames.
+  Held-out check (`threshold.mjs`: threshold picked on a random half for 5 % real flagged on web images, measured on
+  the other half, 300 splits; medians, 5–95 % range): low-quality threshold 0.964 (0.951–0.974) → web 5.1 % real
+  flagged / 77 % ai-current caught (72–82), frame 4.7 % / 65 %, thumbnail 0.6 % / 49 %. fev v13 at the same 5 % on web
+  (threshold 0.958): 48 % caught. Frontier needs 0.996 (0.991–0.999) for the same, too close to 1 to be stable.
 - Preprocessing: the add-on's canvas resize (localmodel.js, measured in Chromium) vs. the model cards' bicubic resize:
   mean |Δp| 0.024, max 0.196 on 25 images, no verdict flip at 0.65. Not measured in Firefox.
 - Int8 in Firefox's WASM runtime differs slightly from native ONNX Runtime; choose thresholds on WASM scores.
@@ -80,7 +84,7 @@ Not yet covered by committed tests (approach that worked earlier):
 ## Open items
 - German model: re-measure (human + AI texts) with `joinLines`; check whether the English Fakespot model has a similar line-break bias (not measured).
 - Image benchmark done (see Measured results). Pending decision: switch the image model to Thermostatic low-quality
-  with a % shown only above a high threshold (~0.9–0.96, below it `AI ?`), one model for images and video frames.
+  with a % shown only at ≥ 0.96 (below it `AI ?`), one model for images and video frames.
   Wikimedia blocks image downloads from the cloud's shared IP; downloads must run on Dirk's machine.
 - Candidates checked and rejected for on-device use: Smaug-AI-Image-Detector (439M params, no ONNX; possible as remote
   detector), OpenFake-SwinV2 (CC-BY-NC, flags text graphics), DeMamba / ResNet50 video detectors (weak or tiny evaluations).
