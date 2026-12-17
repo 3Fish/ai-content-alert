@@ -55,9 +55,14 @@ This is the product's most important rule. Every change must keep it.
   **Unclear whether the AI test texts contained line breaks** (10kGNAD articles have none, likely). If they did, the 4/13 may drop with `joinLines`. Re-measure with joined lines.
   Up to v0.12.2 the add-on fed the German model line breaks (paragraph breaks kept, short paragraphs joined with `\n\n`), so real-use false positives were likely much higher than measured.
 - Rejected: GPTTrace-150M (15/48 short human texts flagged; flags any German text; 0/5 long Claude texts), XLM-R "multilingual" (58/60 human flagged), tmr, e5-small-lora, ModernBERT-ai-detector.
-- Image models (`tools/image-eval`, **preliminary, 54 real images, nearly all photos, no AI images scored yet**):
-  real flagged at 0.65 on the Commons thumbnail: fev v13 2/54, Thermostatic frontier 19 %, low-quality 17 %
-  (matches the 16–18 % that Abacus.AI's Smaug card reports for Thermostatic on real photos).
+- Image models (`tools/image-eval`, Commons set: 350 real pre-2022 images in 7 kinds, 278 AI images uploaded 2025+,
+  193 from 2022–24; scored by Dirk, Dec 2026; `results/report.md`). Web-size image, real flagged / ai-current caught:
+  fev v13 (current) at 0.65: 9 % / 63 %, AUC 0.866. Thermostatic low-quality at 0.9: 12 % / 86 %, AUC 0.936.
+  Thermostatic frontier at 0.65: 30 % / 92 % (its card threshold is far too low for web images), AUC 0.933.
+  At 5 % real flagged (threshold chosen on this set, optimistic for all): fev 48 %, frontier 77 %, low-quality 77 %
+  (frame: 54 / 68 / 65 %; thumbnail: 43 / 65 / 62 %). Weak spots for all: digital art, CGI, illustrations
+  (low-quality at 0.9: 18 %, 22 %, 18 % flagged); Midjourney, Canva, Gemini caught least.
+  No case for a separate video model: frontier and low-quality are within each other's intervals on frames.
 - Preprocessing: the add-on's canvas resize (localmodel.js, measured in Chromium) vs. the model cards' bicubic resize:
   mean |Δp| 0.024, max 0.196 on 25 images, no verdict flip at 0.65. Not measured in Firefox.
 - Int8 in Firefox's WASM runtime differs slightly from native ONNX Runtime; choose thresholds on WASM scores.
@@ -74,10 +79,9 @@ Not yet covered by committed tests (approach that worked earlier):
 
 ## Open items
 - German model: re-measure (human + AI texts) with `joinLines`; check whether the English Fakespot model has a similar line-break bias (not measured).
-- Image benchmark: Wikimedia blocks image downloads from this cloud environment's shared IP (HTTP 429, Retry-After 600,
-  persistent), so only 54 of 821 images are downloaded. Finish it on Dirk's machine (README in `tools/image-eval`).
-  Then decide: image model, separate model for video frames, and a threshold below which image badges say `AI ?`
-  (image badges currently show every %, unlike text; fev's card uses 0.65).
+- Image benchmark done (see Measured results). Pending decision: switch the image model to Thermostatic low-quality
+  with a % shown only above a high threshold (~0.9–0.96, below it `AI ?`), one model for images and video frames.
+  Wikimedia blocks image downloads from the cloud's shared IP; downloads must run on Dirk's machine.
 - Candidates checked and rejected for on-device use: Smaug-AI-Image-Detector (439M params, no ONNX; possible as remote
   detector), OpenFake-SwinV2 (CC-BY-NC, flags text graphics), DeMamba / ResNet50 video detectors (weak or tiny evaluations).
 - Remote detectors are tested only against a local Node test server, not against a real classifier server.
