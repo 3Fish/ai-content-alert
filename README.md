@@ -7,7 +7,7 @@ The letter tells you where the number comes from:
 |---|---|---|
 | `M` | Embedded provenance metadata: C2PA/IPTC `trainedAlgorithmicMedia`, SD/ComfyUI parameters, generator names | Strong when present, but most platforms strip metadata |
 | `A` | A remote detector you configured yourself (any HTTP classifier, see below) | As good as that classifier — the add-on cannot judge it |
-| `L` | On-device model: images, video frames, and English text (text shows a % only at 80 % or more, otherwise `AI ?`) | Medium. Catches ~3 in 4 images from the newest generators, wrongly flags ~1 in 10 real web images |
+| `L` | On-device model: images, video frames, and text (a % only at the model's threshold — images 96 %, text 80 % — otherwise `AI ?`) | Medium. Images: catches ~3 in 4 AI images from 2025–26 generators, wrongly flags ~1 in 20 real images (own test, see below) |
 | `H` (dashed, `~`) | Old style heuristic, **off by default** | Measured at chance level (AUC 0.52). Don't use it |
 | `AI ?` | No evidence | Does **not** mean human-made |
 
@@ -71,7 +71,7 @@ All models come from Hugging Face. None of them are in the install file, because
 
 | Model | Default repo | Size |
 |---|---|---|
-| Images & video frames | `angelhd25/ull-ai-image-detector` | 88 MB |
+| Images & video frames | `Thermostatic/community-forensics-low-quality-detector-2026-08` (pinned commit, so no updates) | 44 MB |
 | Text, English | `hbhanushali/fakespot-ai-detector-onnx` | 129 MB |
 | Text, German | `aliissa824/german-academic-ai-text-mmbert-small` (file in `onnx/`) | 176 MB |
 
@@ -108,12 +108,23 @@ Limits, from the model's author:
 
 
 ## On-device image model
-- Model: "fev" v13 fine-tune of Community Forensics ViT-Small/16@384, MIT license
-  (https://huggingface.co/angelhd25/ull-ai-image-detector), run with ONNX Runtime Web (WASM, bundled in `ort/`, MIT).
-- Preprocessing: shortest edge to 440, center crop 384, CLIP mean/std. Output: P(AI) = sigmoid(logit).
-- Own smoke test (14 images): 9 of 10 Stable Diffusion images scored ≥99 %, including after JPEG recompression; one ControlNet image was missed (0 %).
-  Four real photos scored 0–10 %. That is a small sanity check, not a benchmark.
-- Speed: about 2 s per image on one CPU thread. Images are processed one at a time.
+- Model (since v0.12.4): Thermostatic `community-forensics-low-quality-detector-2026-08`, a fine-tune of Community Forensics
+  ViT-Small/16@384, MIT license (https://huggingface.co/Thermostatic/community-forensics-low-quality-detector-2026-08),
+  fp16 ONNX, 44 MB, pinned to the measured commit. Run with ONNX Runtime Web (WASM, bundled in `ort/`, MIT).
+- Preprocessing: shortest edge to 440, center crop 384, ImageNet mean/std. Output: P(AI) = sigmoid(0.6352 · logit − 0.2643)
+  (the repo's calibration). A % is shown only at 96 % or more; below that the badge says `AI ?` and the tooltip gives the score.
+- Own test (`tools/image-eval`, Wikimedia Commons: 350 real images uploaded before 2022 in 7 kinds, 278 AI images uploaded
+  2025 or later). Threshold picked on half of the images, measured on the other half (median of 300 splits):
+  | Image | Real images flagged | AI images (2025+) caught |
+  |---|---|---|
+  | Full size (web) | ~5 % (2–10 %) | ~77 % (72–82 %) |
+  | 640 px, like a video frame | ~5 % | ~65 % |
+  | 320 px thumbnail | ~1 % | ~49 % |
+  Digital art and 3D renders are flagged more often (~1 in 8); Midjourney, Canva and Gemini images are caught least.
+  The previous model (fev v13) caught 48 % at the same 5 % real flagged. Real images in the test are older uploads;
+  today's photos were not measured.
+- Other models can be set by repo in the options ("Models"); `angelhd25/ull-ai-image-detector` (fev v13, threshold 65 %) is supported.
+- Speed: about 1.5–2 s per image on one CPU thread. Images are processed one at a time.
 
 ## On-device text model
 - English model: Fakespot `roberta-base-ai-text-detection-v1` (Apache-2.0), int8 ONNX conversion `hbhanushali/fakespot-ai-detector-onnx`.

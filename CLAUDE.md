@@ -30,7 +30,7 @@ This is the product's most important rule. Every change must keep it.
 | `background.js` | Messaging, metadata scan (C2PA/IPTC `trainedAlgorithmicMedia`, SD/ComfyUI params, generator names), remote detector calls with on-device fallback, video frame capture via `tabs.captureVisibleTab`, cache keys, settings migration (v0.10 deletes the old commercial-API settings and their cached results). |
 | `remote.js` | Consent: `remoteConsentNeeded()` (websiteContent; + browsingActivity if `{{image_url}}`); background `runRemote` checks `permissions.contains({data_collection})` before every send, options requests it on Save/Allow (must stay the first await in the click handler). User-configured remote detectors (`remoteDetectors` setting): request templates (json/form/multipart/raw, placeholders `{{text}}`, `{{image}}`, `{{image_base64}}`, `{{image_data_url}}`, `{{image_url}}`, `{{mime}}`), answer parsing (number at a path, or HF-style label/score list), validation, presets, cache tag `r-<sha256 prefix>`. Shared by background and options. No commercial service is built in — by Dirk's decision (v0.10). |
 | `models.js` | Model manager: downloads from Hugging Face at one commit, verifies each file (LFS → SHA-256, small files → git blob SHA-1), self-tests, daily update check; a rejected version is remembered and not retried. Kinds: `image`, `text:<id>`. Repo can be `owner/name@revision` (e.g. `@refs/pr/1`). Cache tag = model id (+ `-j` if `joinLines`) + model file hash. |
-| `localmodel.js` | Image model preprocessing (shortest edge 440, center crop 384, CLIP mean/std, sigmoid). |
+| `localmodel.js` | Image model preprocessing (shortest edge 440, center crop 384, the model's mean/std from `IMAGE_MODELS`), calibration, threshold: below `flagAt` → `AI ?` with `rawScore` (floored, so a shown score is never below the threshold). |
 | `textmodel.js` | Language detection (`browser.i18n.detectLanguage`, word-list fallback for en/de), routing to the first enabled matching text model, chunked inference (≤ 4 chunks), temperature calibration, threshold. Validates `humanClass` at every inference. Per-model `joinLines`: replace all whitespace incl. line breaks with one space before tokenizing (otherwise paragraph breaks are kept). |
 | `cachestore.js` | `BucketCache`: java.util.HashMap layout (String.hashCode, spread, power-of-two table, chaining, resize at 0.75 with lo/hi split), one IndexedDB record per bucket, TTL 30 days, max 50k entries. Local only. Keys: `t:`, `i:`, `u:`, `v:`, `f:` (video frames: file URL, or page URL + duration for `blob:` videos); see README "Cache". |
 | Sync (removed) | **Disabled in v0.11 by Dirk's decision ("for now").** Everything for it (`sync.js`, `SYNC.md`, `server/sync-server.js`, sync options, `syncShareUrls`/`sanitizeSourceUrl`, cache flags `l`/`r`, `pendingChanges`, `bucketDigests`) is on branch `feature/sync-server` (= v0.10.2). The v0.11 migration deletes the sync settings (token included) and cached results pulled from a server. To bring it back: merge that branch and reconcile with the `f:` video-frame cache keys. |
@@ -44,7 +44,7 @@ This is the product's most important rule. Every change must keep it.
 ## Models (defaults)
 | Model | Repo | Notes |
 |---|---|---|
-| Image & video frames | `angelhd25/ull-ai-image-detector` (`commfor384_web_v13_fp32.onnx`, 88 MB, MIT) | 1 logit → sigmoid. The first candidate (onnx-community CommunityForensics) was broken: random head. |
+| Image & video frames | `Thermostatic/community-forensics-low-quality-detector-2026-08@6fca3e7f…` (`community_forensics_low_quality_fp16.onnx`, 44 MB, MIT; since v0.12.4) | ImageNet mean/std, P = sigmoid(0.6352·logit − 0.2643), % shown only at ≥ 96 (`IMAGE_MODELS` in `models.js`). Pinned commit because the threshold depends on the calibration. Old default `angelhd25/ull-ai-image-detector` (fev v13, CLIP mean/std, plain sigmoid, threshold 65, tag `fev-t`) still works if set; unknown repos are treated like fev. v0.12.4 `dropStaleImageModel` deletes a downloaded model that no longer matches the settings. The first candidate (onnx-community CommunityForensics) was broken: random head. |
 | English text | `hbhanushali/fakespot-ai-detector-onnx` (int8, Apache-2.0) | 2 classes, human = 0. |
 | German text | `aliissa824/german-academic-ai-text-mmbert-small` (main; Dirk's PR #1 with the ONNX file was merged in Dec 2026), file `onnx/model_quantized.onnx` | 3 classes (human, ai_generated, ai_assisted), temperature from `calibration.json` (3.4476). **`joinLines: true`**: per the model author, no human training text had a line break, so line breaks are an AI signal (85 % of human texts split into paragraphs flagged vs. 4.6 %). Trained on academic texts from four LLMs; more false positives outside that domain. v0.12.3 migration (`migrateTextModels`) drops `@refs/pr/1` and sets `joinLines` once. |
 
@@ -67,6 +67,8 @@ This is the product's most important rule. Every change must keep it.
   the other half, 300 splits; medians, 5–95 % range): low-quality threshold 0.964 (0.951–0.974) → web 5.1 % real
   flagged / 77 % ai-current caught (72–82), frame 4.7 % / 65 %, thumbnail 0.6 % / 49 %. fev v13 at the same 5 % on web
   (threshold 0.958): 48 % caught. Frontier needs 0.996 (0.991–0.999) for the same, too close to 1 to be stable.
+- Add-on code path (real `ort/`, `models.js`, `localmodel.js`, real low-quality model, in Chromium, not Firefox) vs. the
+  benchmark tool on 54 local images: same badge decision at 96 for 54/54, max |Δ| 21 points (canvas resize).
 - Preprocessing: the add-on's canvas resize (localmodel.js, measured in Chromium) vs. the model cards' bicubic resize:
   mean |Δp| 0.024, max 0.196 on 25 images, no verdict flip at 0.65. Not measured in Firefox.
 - Int8 in Firefox's WASM runtime differs slightly from native ONNX Runtime; choose thresholds on WASM scores.
@@ -83,9 +85,10 @@ Not yet covered by committed tests (approach that worked earlier):
 
 ## Open items
 - German model: re-measure (human + AI texts) with `joinLines`; check whether the English Fakespot model has a similar line-break bias (not measured).
-- Image benchmark done (see Measured results). Pending decision: switch the image model to Thermostatic low-quality
-  with a % shown only at ≥ 0.96 (below it `AI ?`), one model for images and video frames.
-  Wikimedia blocks image downloads from the cloud's shared IP; downloads must run on Dirk's machine.
+- v0.12.4 switched the image model to Thermostatic low-quality with threshold 96 (Dirk's decision after the benchmark).
+  Needs Dirk's real-Firefox test (first download 44 MB, badges on images and videos). Possible next step: make the
+  add-on's resize match the model cards' bicubic resize (measured gap up to 21 points on single images).
+  Wikimedia blocks image downloads from the cloud's shared IP; benchmark downloads must run on Dirk's machine.
 - Candidates checked and rejected for on-device use: Smaug-AI-Image-Detector (439M params, no ONNX; possible as remote
   detector), OpenFake-SwinV2 (CC-BY-NC, flags text graphics), DeMamba / ResNet50 video detectors (weak or tiny evaluations).
 - Remote detectors are tested only against a local Node test server, not against a real classifier server.

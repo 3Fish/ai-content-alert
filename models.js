@@ -18,12 +18,42 @@ const HF = "https://huggingface.co";
 const MODEL_CACHE = "aiscan-models-v2";
 const UPDATE_EVERY_MS = 24 * 3600 * 1000;
 
-const IMAGE_SPEC = {
-  label: "Images & video",
-  defaultRepo: "angelhd25/ull-ai-image-detector",
-  files: { model: "commfor384_web_v13_fp32.onnx" },
-  tagBase: "fev"
+/* Image models whose preprocessing, calibration and threshold are known. The repo setting picks one.
+ * flagAt: a % is shown only at or above it; below, the badge says "AI ?" (see localmodel.js).
+ * claim: what our own measurement (tools/image-eval) or the model card says, for the tooltip. */
+const IMAGENET_MEAN = [0.485, 0.456, 0.406], IMAGENET_STD = [0.229, 0.224, 0.225];
+const CLIP_MEAN = [0.48145466, 0.4578275, 0.40821073], CLIP_STD = [0.26862954, 0.26130258, 0.27577711];
+const IMAGE_MODELS = {
+  // Default since v0.12.4. Calibration from the repo's calibrator.json (Platt). Threshold 96: picked on half of our
+  // Wikimedia test set for ~5 % real images flagged, checked on the other half (tools/image-eval/threshold.mjs).
+  "Thermostatic/community-forensics-low-quality-detector-2026-08": {
+    name: "Community Forensics low-quality 2026-08", file: "community_forensics_low_quality_fp16.onnx",
+    mean: IMAGENET_MEAN, std: IMAGENET_STD, slope: 0.6352260751077209, intercept: -0.2643220522904507,
+    flagAt: 96, tagBase: "cflq",
+    claim: "In our test with Wikimedia images it caught about 3 in 4 AI images from 2025–26 generators " +
+      "(about half when the image is small) and wrongly flagged about 1 in 20 real images; " +
+      "digital art and 3D renders more often, about 1 in 8."
+  },
+  // Default up to v0.12.3. Threshold 65 from its model card. Also used for repos not listed here.
+  "angelhd25/ull-ai-image-detector": {
+    name: "fev v13", file: "commfor384_web_v13_fp32.onnx",
+    mean: CLIP_MEAN, std: CLIP_STD, slope: 1, intercept: 0,
+    flagAt: 65, tagBase: "fev-t",  // "-t": results from before the threshold must not be reused
+    claim: "In our test with Wikimedia images it caught about 3 in 5 AI images from 2025–26 generators " +
+      "and wrongly flagged about 1 in 11 real images; digital art about 1 in 5."
+  }
 };
+// Pinned to the measured commit: a new upload could change the calibration that the threshold depends on.
+const DEFAULT_IMAGE_REPO = "Thermostatic/community-forensics-low-quality-detector-2026-08@6fca3e7f4365363ee5c0fdb1a17d73917d54413d";
+
+/** Preprocessing, calibration and threshold for an image repo ("owner/name" or "owner/name@revision"). */
+function imageModelConfig(repo) {
+  return IMAGE_MODELS[splitRepo(repo).id] || IMAGE_MODELS["angelhd25/ull-ai-image-detector"];
+}
+function imageSpec() {
+  const c = imageModelConfig(modelRepo("image"));
+  return { label: "Images & video", files: { model: c.file }, tagBase: c.tagBase, image: c };
+}
 
 /** Fields of a text model entry, with defaults for anything left empty. */
 const TEXT_MODEL_FIELDS = {
@@ -41,7 +71,7 @@ function textModelEntries() {
 function textModelEntry(id) { return textModelEntries().find(e => e.id === id); }
 
 function modelSpec(kind) {
-  if (kind === "image") return IMAGE_SPEC;
+  if (kind === "image") return imageSpec();
   if (!kind.startsWith("text:")) return null;
   const e = textModelEntry(kind.slice(5));
   if (!e) return null;
@@ -56,7 +86,7 @@ function modelKinds() {
 }
 
 function modelRepo(kind) {
-  if (kind === "image") return (currentSettings().modelRepoImage || IMAGE_SPEC.defaultRepo).trim();
+  if (kind === "image") return (currentSettings().modelRepoImage || DEFAULT_IMAGE_REPO).trim();
   const spec = modelSpec(kind);
   return spec ? (spec.text.repo || "").trim() : "";
 }
@@ -302,6 +332,12 @@ async function onTextModelsChanged(oldList, newList) {
   const before = new Map((oldList || []).map(e => [e.id, key(Object.assign({}, TEXT_MODEL_FIELDS, e))]));
   const after = new Map((newList || []).map(e => [e.id, key(Object.assign({}, TEXT_MODEL_FIELDS, e))]));
   for (const [id, k] of before) if (after.get(id) !== k) await resetModel("text:" + id);
+}
+
+/** Deletes a downloaded image model that no longer matches the settings, e.g. the old default after v0.12.4. */
+async function dropStaleImageModel() {
+  const rec = (await readRecords()).image;
+  if (rec && !recordMatches("image", rec)) await resetModel("image");
 }
 
 /** Restores version info at startup, so cache keys are right before the first model load. */

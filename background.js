@@ -21,6 +21,7 @@ const storeReady = store.open().catch(e => { console.error("cache unavailable", 
 const ready = migrateSettings()
   .then(() => browser.storage.local.get(AISCAN_DEFAULTS))
   .then(s => { settings = s; })
+  .then(() => dropStaleImageModel())
   .then(() => initModelStates())
   .then(() => startModelUpdateTimer());
 browser.storage.onChanged.addListener(ch => {
@@ -475,7 +476,7 @@ browser.runtime.onMessage.addListener((msg, sender) => {
       case "clearCache": return storeReady.then(st => st && st.clear()).then(() => true);
       case "cacheStats": return storeReady.then(st => st ? st.stats() : null);
       case "modelStatus": return Object.fromEntries(modelKinds().map(k =>
-        [k, { ...stateFor(k), label: modelSpec(k).label, repo: modelRepo(k), defaultRepo: k === "image" ? IMAGE_SPEC.defaultRepo : "" }]));
+        [k, { ...stateFor(k), label: modelSpec(k).label, repo: modelRepo(k), defaultRepo: k === "image" ? DEFAULT_IMAGE_REPO : "" }]));
       case "preloadModel": getModel(msg.kind).catch(() => {}); return true;
       case "checkModelUpdates": return checkModelUpdates();
       case "testRemote": return testRemote(msg.detector);

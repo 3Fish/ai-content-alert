@@ -76,8 +76,9 @@
     <legend>Image &amp; video detection</legend>
     <label><input type="checkbox" id="localImageModel"> Use the on-device image model (free, nothing is uploaded; see "Models" below).
       An enabled remote image detector goes first; this model is the fallback. With both off, only file metadata is checked.</label>
-    <p class="hint">On-device model: Community Forensics ViT, "fev" v13 fine-tune (MIT). Its published tests: catches ~76% of images
-      from the newest generators, wrongly flags ~10% of real web images, weak on human-made digital art. Roughly 1–3 s per image.</p>
+    <p class="hint">On-device model: Community Forensics ViT, Thermostatic low-quality 2026-08 fine-tune (MIT, 44 MB).
+      Shows a % only at 96% or more, otherwise "AI ?". In our test with Wikimedia images: caught ~3 in 4 AI images from 2025–26
+      generators (about half when small), wrongly flagged ~1 in 20 real images (digital art and 3D renders ~1 in 8). Roughly 1–3 s per image.</p>
   </fieldset>
 
   <fieldset>

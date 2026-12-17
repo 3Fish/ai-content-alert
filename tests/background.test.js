@@ -60,7 +60,7 @@ before(async () => {
     browser, console, fetch, Headers, FormData, Blob, URL, URLSearchParams, TextEncoder, TextDecoder, AbortController,
     crypto: globalThis.crypto, indexedDB, IDBKeyRange, setTimeout, clearTimeout, setInterval: () => 0, btoa, Promise,
     // model stubs
-    initModelStates: async () => {}, startModelUpdateTimer() {}, resetModel() {}, onTextModelsChanged() {}, removeCachedVersion: async () => {},
+    initModelStates: async () => {}, dropStaleImageModel: async () => {}, startModelUpdateTimer() {}, resetModel() {}, onTextModelsChanged() {}, removeCachedVersion: async () => {},
     modelTag: k => "m-" + k.replace(":", "-"),
     routeText: async () => ({ lang: "en", entry: { id: "en" } }),
     localTextScore: async () => ({ score: null, source: "local", detail: "local says ?" }),

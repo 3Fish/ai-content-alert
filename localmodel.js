@@ -1,15 +1,12 @@
-/* On-device AI-image classifier.
- * Model: "fev" v13 — a fine-tune of Community Forensics ViT-Small/16@384 (MIT).
- *   https://huggingface.co/angelhd25/ull-ai-image-detector
- * Output: one logit, P(AI) = sigmoid(logit).
- * Preprocessing (from the model card): shortest edge -> 440, center-crop 384,
- * CLIP mean/std, RGB.
+/* On-device AI-image classifier (Community Forensics ViT-Small/16@384 fine-tunes, MIT).
+ * Default: Thermostatic community-forensics-low-quality-detector-2026-08; the model list is IMAGE_MODELS in models.js.
+ * Preprocessing (from the model cards): shortest edge -> 440, center-crop 384, the model's mean/std, RGB.
+ * Output: one logit; P(AI) = sigmoid(slope * logit + intercept), the model's calibration.
+ * Like the text models, a % is shown only at or above the model's threshold (flagAt); below it the badge says
+ * "AI ?": these models miss many current AI images, so a low score is no sign of a real photo.
  * The model is downloaded, verified and updated by models.js.
  */
 "use strict";
-
-const CLIP_MEAN = [0.48145466, 0.4578275, 0.40821073];
-const CLIP_STD = [0.26862954, 0.26130258, 0.27577711];
 
 function setupOrt() {
   if (typeof browser !== "undefined" && browser.runtime && browser.runtime.getURL)
@@ -18,7 +15,7 @@ function setupOrt() {
   ort.env.wasm.proxy = false;
 }
 
-async function preprocess(blob) {
+async function preprocess(blob, cfg) {
   let src = await createImageBitmap(blob);
   const scale = 440 / Math.min(src.width, src.height);
   const w = Math.max(384, Math.round(src.width * scale));
@@ -50,7 +47,7 @@ async function preprocess(blob) {
   const t = new Float32Array(3 * n);
   for (let i = 0; i < n; i++) {
     for (let ch = 0; ch < 3; ch++) {
-      t[ch * n + i] = (px[i * 4 + ch] / 255 - CLIP_MEAN[ch]) / CLIP_STD[ch];
+      t[ch * n + i] = (px[i * 4 + ch] / 255 - cfg.mean[ch]) / cfg.std[ch];
     }
   }
   return new ort.Tensor("float32", t, [1, 3, 384, 384]);
@@ -58,20 +55,28 @@ async function preprocess(blob) {
 
 let inferQueue = Promise.resolve();
 
+/** Calibrated P(AI) for a raw logit. */
+function imageProbability(logit, cfg) {
+  return 1 / (1 + Math.exp(-(cfg.slope * logit + cfg.intercept)));
+}
+
 /** Returns a badge result for an image blob. Runs one inference at a time. */
 function localImageScore(blob, what) {
   const job = inferQueue.then(async () => {
     const { session } = await getModel("image");
-    const input = await preprocess(blob);
+    const cfg = modelSpec("image").image;
+    const input = await preprocess(blob, cfg);
     const out = await session.run({ [session.inputNames[0]]: input });
-    const logit = out[session.outputNames[0]].data[0];
-    const p = 1 / (1 + Math.exp(-logit));
-    return {
-      score: Math.round(p * 100), source: "local",
-      detail: "Nothing was uploaded.\n" +
-        "Catches about 3 in 4 images from new AI generators and wrongly flags about 1 in 10 real photos. " +
-        "Drawings and digital art are often flagged wrongly."
-    };
+    const p = imageProbability(out[session.outputNames[0]].data[0], cfg);
+    if (!Number.isFinite(p)) throw new Error("the model returned no valid score");
+    const score = Math.floor(p * 100); // floor: a shown score is never below the threshold it is compared with
+    if (score < cfg.flagAt) {
+      return { score: null, source: "local", rawScore: score,
+        detail: `Model score: ${score}% — below the ${cfg.flagAt}% needed to show a result (${cfg.name}). Nothing was uploaded.\n` +
+          "A low score does not mean it is real: the model misses many current AI images, more when they are small." };
+    }
+    return { score, source: "local",
+      detail: `Checked on your device (${cfg.name}); nothing was uploaded. Treat it as a hint, not proof.\n` + cfg.claim };
   });
   inferQueue = job.catch(() => {});
   return job.catch(e => ({
