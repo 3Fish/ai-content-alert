@@ -7,12 +7,52 @@ const assert = require("node:assert");
 const vm = require("vm"), fs = require("fs"), path = require("path");
 const { ROOT, startServer } = require("./helpers");
 
+/* ---------- MP4 files built like the C2PA specification (A.5) describes ---------- */
+const u32 = n => { const b = Buffer.alloc(4); b.writeUInt32BE(n); return b; };
+const box = (type, payload) => Buffer.concat([u32(8 + payload.length), Buffer.from(type, "latin1"), payload]);
+const C2PA_EXT = Buffer.from("d8fec3d61b0e483c92975828877ec481", "hex");
+// 'uuid' FullBox: extended type, version/flags, box_purpose, then (manifest) an 8-byte offset and the manifest store.
+const c2paBox = (purpose, store) => box("uuid", Buffer.concat([C2PA_EXT, Buffer.alloc(4), Buffer.from(purpose + "\0", "latin1"),
+  purpose === "update" ? Buffer.alloc(0) : Buffer.alloc(8), Buffer.from(store, "latin1")]));
+const AI_STORE = "jumb....c2pa....c2pa.actions..digitalSourceType.http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia";
+const ftyp = box("ftyp", Buffer.from("isom\0\0\0\0isomiso2mp41", "latin1"));
+const moov = box("moov", Buffer.alloc(5000));
+const bigMdat = (text, mb = 3) => box("mdat", Buffer.concat([Buffer.alloc(mb * 1024 * 1024, 7), Buffer.from(text || "", "latin1")]));
+const VIDEOS = {
+  "ai.mp4": Buffer.concat([ftyp, c2paBox("manifest", AI_STORE), moov, bigMdat()]),
+  "plain-c2pa.mp4": Buffer.concat([ftyp, c2paBox("manifest", "jumb....c2pa....c2pa.actions..c2pa.created"), moov, bigMdat()]),
+  // An update manifest is the last box of the file, far beyond the first megabytes.
+  "update.mp4": Buffer.concat([ftyp, c2paBox("original", "jumb....c2pa"), moov, bigMdat(), c2paBox("update", AI_STORE)]),
+  "update-big.mp4": Buffer.concat([ftyp, c2paBox("original", "jumb....c2pa"), moov, bigMdat("", 6), c2paBox("update", AI_STORE)]),
+  // Words in the picture data or a title are no label.
+  "words.mp4": Buffer.concat([ftyp, moov, bigMdat("Stable Diffusion Midjourney trainedAlgorithmicMedia")]),
+  "none.mp4": Buffer.concat([ftyp, moov, bigMdat()]),
+  "clip.webm": Buffer.concat([Buffer.from("1a45dfa3", "hex"), Buffer.alloc(1000)])
+};
+let videoRequests = 0;
+function serveVideo(req, res) {
+  videoRequests++;
+  const [, , name, flag] = req.url.split("/"); // /vid/<name>[/norange | /link]
+  if (name === "manifest.c2pa") { res.writeHead(200, { "content-type": "application/c2pa" }); return res.end(AI_STORE); }
+  const file = VIDEOS[name];
+  if (!file) { res.writeHead(404); return res.end(); }
+  const head = { "content-type": "video/mp4", "accept-ranges": flag === "norange" ? "none" : "bytes" };
+  if (flag === "link") head.link = '</vid/manifest.c2pa>; rel="c2pa-manifest"';
+  const m = /bytes=(\d+)-(\d+)/.exec(req.headers.range || "");
+  if (!m || flag === "norange") { res.writeHead(200, { ...head, "content-length": file.length }); return res.end(file); }
+  const a = Number(m[1]), b = Math.min(Number(m[2]), file.length - 1);
+  if (a >= file.length) { res.writeHead(416, { "content-range": "bytes */" + file.length }); return res.end(); }
+  res.writeHead(206, { ...head, "content-range": `bytes ${a}-${b}/${file.length}` });
+  res.end(file.subarray(a, b + 1));
+}
+
 let srv, mode = "ok", calls = 0, store, send, ctx, onMessage;
 let consent = ["websiteContent", "browsingActivity"]; // granted data collection permissions
 const FP_OLD = "a".repeat(32), FP_KEEP = "b".repeat(32), FP_SHARED = "c".repeat(32);
 
 before(async () => {
   srv = await startServer((req, body, res, sendJson) => {
+    if (req.url.startsWith("/vid/")) return serveVideo(req, res);
     if (req.url.startsWith("/img")) {
       res.writeHead(200, { "content-type": "image/jpeg" });
       return res.end(Buffer.concat([Buffer.from([255, 216, 255]), Buffer.from(req.url)])); // distinct bytes per URL
@@ -262,4 +302,33 @@ test("blob: images: bytes from the page are checked and cached", async () => {
   } finally {
     vm.runInContext("settings.remoteDetectors = __saved", ctx);
   }
+});
+
+test("video files: Content Credentials are read where the C2PA specification puts them", async () => {
+  const meta = async path => vm.runInContext("videoMeta", ctx)(srv.base + "/vid/" + path);
+  let r = await meta("ai.mp4");
+  assert.equal(r.score, 99); assert.equal(r.source, "meta");
+  assert.match(r.detail, /Content Credentials \(C2PA\); their signature was not verified/);
+  const before = videoRequests;
+  r = await meta("update.mp4");
+  assert.equal(r.score, 99, "update manifest at the end of the file");
+  assert(videoRequests - before <= 6, "jumps from box to box instead of downloading the file: " + (videoRequests - before));
+  r = await meta("words.mp4");
+  assert.equal(r.score, null, "AI words inside the picture data are not a label");
+  assert.equal(r.detail, "No Content Credentials (C2PA) in the video file.");
+  r = await meta("plain-c2pa.mp4");
+  assert.equal(r.score, null);
+  assert.match(r.detail, /has Content Credentials \(C2PA\), but they do not say/);
+  r = await meta("ai.mp4/norange");
+  assert.equal(r.score, 99, "server without partial downloads: the box before moov is still read");
+  r = await meta("update-big.mp4/norange");
+  assert.equal(r.score, null);
+  assert.match(r.detail, /end of the file could not be checked/, "server without partial downloads, large file");
+  r = await meta("none.mp4/link");
+  assert.equal(r.score, 99, "Link header rel=c2pa-manifest");
+  assert.match(r.detail, /linked by the server/);
+  r = await meta("clip.webm");
+  assert.match(r.detail, /define no place for labels in WebM/);
+  r = await meta("missing.mp4");
+  assert.equal(r.unchecked, true);
 });

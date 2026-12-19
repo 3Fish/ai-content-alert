@@ -406,26 +406,29 @@
 
   async function analyzeVideoContent(v, b) {
     const src = v.currentSrc || v.src || (v.querySelector("source") || {}).src || "";
+    let note = "";
     if (/^https?:/i.test(src)) {
       const m = await send({ type: "videoMeta", url: src });
       if (m && m.score != null) return render(b, m);
+      if (m && m.detail) note = m.detail + "\n\n"; // what the file check found, shown with the frame result
     }
+    const show = r => render(b, r && note ? { ...r, detail: note + (r.detail || "") } : r);
     // A video checked before (same file, or same page and length) is not captured again.
     const known = await send({ type: "cachedVideoFrame", video: videoInfo(v) });
-    if (known) return render(b, known);
+    if (known) return show(known);
     const hasFrame = v.readyState >= 2 && (v.currentTime > 0 || !v.paused);
-    if (hasFrame) return render(b, await captureFrame(v, b));
+    if (hasFrame) return show(await captureFrame(v, b));
     if (v.poster) {
       const r = await send({ type: "analyzeImage", url: v.poster });
       if (r && r.detail) r.detail = "Checked the poster image only — play the video for a frame check.\n" + r.detail;
-      render(b, r);
+      show(r);
     } else if (!S.settings.findingsOnly) {
       b.dataset.level = "unknown";
       b.textContent = "AI ▶";
-      b.title = "Play the video to analyse a frame.";
+      b.title = (note + "Play the video to analyse a frame.").trim();
     }
     v.addEventListener("playing", () => {
-      setTimeout(async () => { if (S) render(b, await captureFrame(v, b)); }, 1500);
+      setTimeout(async () => { if (S) show(await captureFrame(v, b)); }, 1500);
     }, { once: true });
   }
 

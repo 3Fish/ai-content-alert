@@ -158,7 +158,7 @@ Failed checks and results that depend on the moment (tab hidden, budget used up,
 Nothing is shared: syncing with a server was removed in v0.11 and lives on the branch `feature/sync-server`.
 
 ## Known limits
-- **Video:** only the visible frame is screenshotted (via `tabs.captureVisibleTab`), once at load and once after playback starts. One frame plus JPEG recompression makes this weak. Video files with a plain http(s) source are also checked for metadata in their first 2 MB.
+- **Video:** only the visible frame is screenshotted (via `tabs.captureVisibleTab`), once at load and once after playback starts. One frame plus JPEG recompression makes this weak. Video files with a plain http(s) source (MP4/MOV) are checked for Content Credentials where the C2PA specification (2.2, A.5) puts them: the top-level C2PA `uuid` box after `ftyp`, an update box at the end of the file (found by jumping from box to box with range requests, not by downloading the video), an XMP box, or a manifest the server links with `Link: rel=c2pa-manifest`. Signatures are not verified. WebM and Ogg have no C2PA embedding. Streamed videos (`blob:`, e.g. YouTube) have no file to check.
 - **Not scanned:** CSS background images, `<canvas>`, images inside iframes, and text shorter than the minimum length (default 400 characters).
 - **Privacy:** with a remote detector switched on, the analysed content of that type is sent to its server. Header values (tokens) are stored unencrypted in the browser profile, like all settings. Image downloads use your cookies, just like the page does.
 - **Load:** results are cached on disk and remote calls are capped per page load (default 25).

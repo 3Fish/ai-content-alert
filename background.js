@@ -77,7 +77,6 @@ async function migrateTextModels() {
 }
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
-const VIDEO_HEAD_BYTES = 2 * 1024 * 1024;
 
 
 async function sha256Hex(data) {
@@ -385,12 +384,131 @@ async function imageDetector(blob, url, tabId, what) {
   return null;
 }
 
+/* ---------- video files: Content Credentials (C2PA) where the specification puts them ----------
+ * C2PA 2.2, A.5 (BMFF: MP4, MOV, M4V, fragmented MP4): the manifest store is in a top-level 'uuid' box with
+ * extended type d8fec3d6-1b0e-483c-9297-5828877ec481, after 'ftyp' and before the first 'moov' and 'mdat';
+ * an update manifest is the last box of the file; fragmented files repeat the box in each initialisation segment.
+ * 15.5.3.2: a server can point to the manifest with an HTTP Link header (rel=c2pa-manifest).
+ * WebM/Matroska and Ogg have no C2PA embedding in the specification. XMP (IPTC digital source type) in MP4 sits in
+ * the top-level 'uuid' box be7acfcb-97a9-42e8-9c71-999491e3afac. Signatures are not verified. */
+const C2PA_BOX = "d8fec3d61b0e483c92975828877ec481";
+const XMP_BOX = "be7acfcb97a942e89c71999491e3afac";
+const MAX_META_BOX = 4 * 1024 * 1024;
+const MAX_TOP_BOXES = 64;
+
+const hex = (u8, a, b) => Array.from(u8.subarray(a, b), x => x.toString(16).padStart(2, "0")).join("");
+const fourcc = (u8, a) => String.fromCharCode(u8[a], u8[a + 1], u8[a + 2], u8[a + 3]);
+
+/** Bytes [start, start+len) of a file: { bytes, total, ranged, link }, or null if the server cannot start there. */
+async function readPart(url, start, len) {
+  const r = await fetch(url, { credentials: "include", headers: { Range: `bytes=${start}-${start + len - 1}` } });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  const ranged = r.status === 206;
+  if (!ranged && start > 0) { try { await r.body.cancel(); } catch (e) {} return null; }
+  const reader = r.body.getReader();
+  const chunks = []; let got = 0;
+  while (got < len) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value); got += value.length;
+  }
+  if (got >= len) try { await reader.cancel(); } catch (e) {}
+  const bytes = new Uint8Array(Math.min(got, len));
+  let off = 0;
+  for (const c of chunks) { const n = Math.min(c.length, bytes.length - off); bytes.set(c.subarray(0, n), off); off += n; if (off >= bytes.length) break; }
+  const cr = /\/(\d+)\s*$/.exec(r.headers.get("content-range") || "");
+  const total = cr ? Number(cr[1]) : (!ranged && r.headers.get("content-length") ? Number(r.headers.get("content-length")) : null);
+  return { bytes, total, ranged, link: r.headers.get("link") || "" };
+}
+
+/** Walks the top-level boxes of an MP4/MOV file and returns its C2PA and XMP boxes.
+ *  { format: "bmff" | "other", boxes: [{ kind, purpose, bytes }], complete, problem } */
+async function bmffMetaBoxes(url, first) {
+  const head = first.bytes;
+  if (head.length < 8 || fourcc(head, 4) !== "ftyp") return { format: "other", boxes: [] };
+  const boxes = [];
+  let off = 0, complete = false, problem = "";
+  const at = async (pos, len) => {
+    if (pos + len <= head.length) return head.subarray(pos, pos + len);
+    if (!first.ranged) { // server sends whole files only: read from the start again, if not too far in
+      if (pos + len > MAX_META_BOX + 64 * 1024) return null;
+      const p = await readPart(url, 0, pos + len);
+      return p && p.bytes.length > pos ? p.bytes.subarray(pos) : null;
+    }
+    const p = await readPart(url, pos, len);
+    return p && p.bytes.length >= Math.min(len, 8) ? p.bytes : null;
+  };
+  for (let n = 0; n < MAX_TOP_BOXES; n++) {
+    if (first.total != null && off >= first.total) { complete = true; break; }
+    const h = await at(off, 40);
+    if (!h || h.length < 8) { if (first.total == null && h && h.length === 0) complete = true; break; }
+    let size = new DataView(h.buffer, h.byteOffset, h.length).getUint32(0);
+    const type = fourcc(h, 4);
+    let hdr = 8;
+    if (size === 1) {
+      if (h.length < 16) break;
+      size = Number(new DataView(h.buffer, h.byteOffset, h.length).getBigUint64(8)); hdr = 16;
+    } else if (size === 0) {
+      size = first.total != null ? first.total - off : Infinity; // runs to the end of the file
+    }
+    if (size < hdr) { problem = "damaged box structure"; break; }
+    if (type === "uuid" && h.length >= hdr + 16) {
+      const ext = hex(h, hdr, hdr + 16);
+      const kind = ext === C2PA_BOX ? "c2pa" : ext === XMP_BOX ? "xmp" : "";
+      if (kind) {
+        if (size > MAX_META_BOX) problem = "a metadata box is larger than 4 MB and was skipped";
+        else {
+          const box = await at(off, size);
+          if (box && box.length === size) {
+            let purpose = "";
+            if (kind === "c2pa") { // FullBox: version + flags, then the null-terminated box_purpose
+              let i = hdr + 16 + 4;
+              while (i < box.length && box[i] !== 0 && purpose.length < 16) purpose += String.fromCharCode(box[i++]);
+            }
+            boxes.push({ kind, purpose, bytes: box });
+          } else problem = "a metadata box could not be read";
+        }
+      }
+    }
+    if (type === "moof") { complete = true; break; } // fragmented: the manifest is in the initialisation segment
+    if (!Number.isFinite(size)) { complete = true; break; }
+    off += size;
+  }
+  return { format: "bmff", boxes, complete, problem };
+}
+
+const CREDENTIALS_NOTE = "Read from the video file's Content Credentials (C2PA); their signature was not verified.";
+
 async function videoMeta(url) {
   try {
-    const dl = await net(() => fetchBytes(url, VIDEO_HEAD_BYTES, { Range: "bytes=0-" + (VIDEO_HEAD_BYTES - 1) }));
-    const m = scanMetadata(dl.bytes);
-    if (m.score != null) return m;
-    return { score: null, source: "none", detail: "No AI metadata in the first 2 MB of the video file." + (m.note ? "\n" + m.note : "") };
+    const first = await net(() => readPart(url, 0, 64 * 1024));
+    // 15.5.3.2: a Link header can point to the manifest store, e.g. for streamed files.
+    const link = /<([^>]+)>\s*;[^,]*rel="?c2pa-manifest"?/i.exec(first.link);
+    if (link) {
+      try {
+        const m = await net(() => fetchBytes(new URL(link[1], url).href, MAX_META_BOX));
+        const r = scanMetadata(m.bytes);
+        if (r.score != null) return { ...r, detail: r.detail + "\n" + CREDENTIALS_NOTE + " (linked by the server)" };
+      } catch (e) { /* fall back to the file itself */ }
+    }
+    const res = await bmffMetaBoxes(url, first);
+    if (res.format !== "bmff")
+      return { score: null, source: "none",
+        detail: "Video file is not MP4/MOV: Content Credentials (C2PA) define no place for labels in WebM or Ogg." };
+    for (const kind of ["c2pa", "xmp"]) {
+      for (const box of res.boxes.filter(x => x.kind === kind)) {
+        const r = scanMetadata(box.bytes);
+        if (r.score != null)
+          return { ...r, detail: r.detail + "\n" + (kind === "c2pa" ? CREDENTIALS_NOTE : "Read from the video file's XMP metadata.") };
+      }
+    }
+    if (res.boxes.some(x => x.kind === "c2pa"))
+      return { score: null, source: "none", detail: "The video file has Content Credentials (C2PA), but they do not say it was made with AI." +
+        (res.complete ? "" : "\nA later update at the end of the file could not be checked.") };
+    if (res.problem) return { score: null, source: "none", detail: "Video file: Content Credentials not fully checked (" + res.problem + ")." };
+    if (!res.complete)
+      return { score: null, source: "none", detail: "Video file: no Content Credentials at the start; the end of the file could not be checked." };
+    return { score: null, source: "none", detail: "No Content Credentials (C2PA) in the video file." };
   } catch (e) {
     return { score: null, source: "none", unchecked: true, detail: "Could not read video file (" + e.message + ")." };
   }
@@ -477,7 +595,7 @@ browser.runtime.onMessage.addListener((msg, sender) => {
       case "analyzeImageBytes": return once("imgb:" + msg.url, () => analyzeImageBytes(msg.bytes, msg.mime, tabId));
       case "analyzeText": return once("txt:" + msg.text, () => cachedText(msg.text, tabId));
       case "videoMeta": return once("vm:" + msg.url, async () => {
-        const key = "v:" + await sha256Hex(msg.url);
+        const key = "v:c2pa1:" + await sha256Hex(msg.url); // c2pa1: located per the C2PA specification
         const hit = await cacheGet(key);
         if (hit) return hit;
         const r = await videoMeta(msg.url);
