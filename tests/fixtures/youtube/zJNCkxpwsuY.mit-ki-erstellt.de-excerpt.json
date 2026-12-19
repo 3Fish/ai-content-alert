@@ -1,0 +1,475 @@
+{
+ "currentVideoEndpoint": {
+  "watchEndpoint": {
+   "videoId": "zJNCkxpwsuY"
+  }
+ },
+ "engagementPanels": [
+  {
+   "engagementPanelSectionListRenderer": {
+    "content": {
+     "structuredDescriptionContentRenderer": {
+      "items": [
+       {
+        "itemSectionRenderer": {
+         "contents": [
+          {
+           "linearLayoutViewModel": {
+            "items": [
+             {
+              "sectionHeaderViewModel": {
+               "headline": {
+                "content": "Videodetails"
+               },
+               "sectionHeaderSize": "SECTION_HEADER_SIZE_LARGE",
+               "disableHorizontalPadding": true
+              }
+             },
+             {
+              "listViewModel": {
+               "listItems": [
+                {
+                 "listItemViewModel": {
+                  "title": {
+                   "content": "Datum"
+                  },
+                  "leadingImage": {
+                   "sources": [
+                    {
+                     "customImageSource": {
+                      "youtubeIconSource": {
+                       "clientResource": {
+                        "icon": "YTICON_OUTLINE_CALENDAR_S24"
+                       }
+                      }
+                     }
+                    }
+                   ]
+                  },
+                  "elcShouldLogExplicitGestures": false,
+                  "leadingImageAccessoryType": "LIST_ITEM_IMAGE_ACCESSORY_TYPE_ICON",
+                  "trailingLabel": {
+                   "content": "04.11.2026"
+                  },
+                  "leadingIconAccessorySize": "LIST_ITEM_ICON_ACCESSORY_SIZE_XSMALL",
+                  "labelTextColorToken": {
+                   "ytSysColorBaselineReference": "YT_SYS_COLOR_BASELINE_REFERENCE_TEXT_SECONDARY"
+                  },
+                  "horizontalPaddingToken": {
+                   "spacing": 8
+                  },
+                  "leadingIconColorToken": {
+                   "ytSysColorBaselineReference": "YT_SYS_COLOR_BASELINE_REFERENCE_TEXT_SECONDARY"
+                  },
+                  "titleMaxLines": 1,
+                  "titleTypographyToken": {
+                   "ytSysTypographyTypestackReference": "YT_SYS_TYPOGRAPHY_TYPESTACK_REFERENCE_BODY_M_DEFAULT"
+                  },
+                  "trailingLabelTypographyToken": {
+                   "ytSysTypographyTypestackReference": "YT_SYS_TYPOGRAPHY_TYPESTACK_REFERENCE_BODY_M_HEAVY"
+                  },
+                  "leadingAssetAccessorySize": {
+                   "ytSysMeasurementReference": "YT_SYS_MEASUREMENT_REFERENCE_ICON_SIZE_STANDARD"
+                  }
+                 }
+                },
+                {
+                 "listItemViewModel": {
+                  "title": {
+                   "content": "Aufrufe"
+                  },
+                  "leadingImage": {
+                   "sources": [
+                    {
+                     "customImageSource": {
+                      "youtubeIconSource": {
+                       "clientResource": {
+                        "icon": "YTICON_OUTLINE_VIDEO_S24"
+                       }
+                      }
+                     }
+                    }
+                   ]
+                  },
+                  "elcShouldLogExplicitGestures": false,
+                  "leadingImageAccessoryType": "LIST_ITEM_IMAGE_ACCESSORY_TYPE_ICON",
+                  "trailingAccessoriesList": {
+                   "trailingAccessories": [
+                    {
+                     "listItemViewCountViewModel": {
+                      "viewCount": "232.621",
+                      "entityKey": "Egt6Sk5Da3hwd3N1WSDCASgB",
+                      "type": "LIST_ITEM_VIEW_COUNT_TYPE_TOTAL_VIEWS",
+                      "typographyToken": {
+                       "ytSysTypographyTypestackReference": "YT_SYS_TYPOGRAPHY_TYPESTACK_REFERENCE_BODY_M_HEAVY"
+                      }
+                     }
+                    }
+                   ]
+                  },
+                  "leadingIconAccessorySize": "LIST_ITEM_ICON_ACCESSORY_SIZE_XSMALL",
+                  "labelTextColorToken": {
+                   "ytSysColorBaselineReference": "YT_SYS_COLOR_BASELINE_REFERENCE_TEXT_SECONDARY"
+                  },
+                  "horizontalPaddingToken": {
+                   "spacing": 8
+                  },
+                  "leadingIconColorToken": {
+                   "ytSysColorBaselineReference": "YT_SYS_COLOR_BASELINE_REFERENCE_TEXT_SECONDARY"
+                  },
+                  "titleMaxLines": 1,
+                  "titleTypographyToken": {
+                   "ytSysTypographyTypestackReference": "YT_SYS_TYPOGRAPHY_TYPESTACK_REFERENCE_BODY_M_DEFAULT"
+                  },
+                  "trailingLabelTypographyToken": {
+                   "ytSysTypographyTypestackReference": "YT_SYS_TYPOGRAPHY_TYPESTACK_REFERENCE_BODY_M_HEAVY"
+                  },
+                  "leadingAssetAccessorySize": {
+                   "ytSysMeasurementReference": "YT_SYS_MEASUREMENT_REFERENCE_ICON_SIZE_STANDARD"
+                  }
+                 }
+                },
+                {
+                 "listItemViewModel": {
+                  "title": {
+                   "content": "Likes"
+                  },
+                  "leadingImage": {
+                   "sources": [
+                    {
+                     "customImageSource": {
+                      "youtubeIconSource": {
+                       "clientResource": {
+                        "icon": "YTICON_OUTLINE_THUMB_UP_S24"
+                       }
+                      }
+                     }
+                    }
+                   ]
+                  },
+                  "elcShouldLogExplicitGestures": false,
+                  "leadingImageAccessoryType": "LIST_ITEM_IMAGE_ACCESSORY_TYPE_ICON",
+                  "trailingAccessoriesList": {
+                   "trailingAccessories": [
+                    {
+                     "listItemLikeCountViewModel": {
+                      "valueIfLiked": "2.100",
+                      "valueIfDisliked": "2.099",
+                      "valueIfIndifferent": "2.099",
+                      "statusEntityKey": "Egt6Sk5Da3hwd3N1WSA-KAE%3D",
+                      "countEntityKey": "Egt6Sk5Da3hwd3N1WSC9AygB",
+                      "typographyToken": {
+                       "ytSysTypographyTypestackReference": "YT_SYS_TYPOGRAPHY_TYPESTACK_REFERENCE_BODY_M_HEAVY"
+                      }
+                     }
+                    }
+                   ]
+                  },
+                  "leadingIconAccessorySize": "LIST_ITEM_ICON_ACCESSORY_SIZE_XSMALL",
+                  "labelTextColorToken": {
+                   "ytSysColorBaselineReference": "YT_SYS_COLOR_BASELINE_REFERENCE_TEXT_SECONDARY"
+                  },
+                  "horizontalPaddingToken": {
+                   "spacing": 8
+                  },
+                  "leadingIconColorToken": {
+                   "ytSysColorBaselineReference": "YT_SYS_COLOR_BASELINE_REFERENCE_TEXT_SECONDARY"
+                  },
+                  "titleMaxLines": 1,
+                  "titleTypographyToken": {
+                   "ytSysTypographyTypestackReference": "YT_SYS_TYPOGRAPHY_TYPESTACK_REFERENCE_BODY_M_DEFAULT"
+                  },
+                  "trailingLabelTypographyToken": {
+                   "ytSysTypographyTypestackReference": "YT_SYS_TYPOGRAPHY_TYPESTACK_REFERENCE_BODY_M_HEAVY"
+                  },
+                  "leadingAssetAccessorySize": {
+                   "ytSysMeasurementReference": "YT_SYS_MEASUREMENT_REFERENCE_ICON_SIZE_STANDARD"
+                  }
+                 }
+                },
+                {
+                 "listItemViewModel": {
+                  "title": {
+                   "content": "Wie wurde dieser Inhalt erstellt?"
+                  },
+                  "leadingImage": {
+                   "sources": [
+                    {
+                     "customImageSource": {
+                      "youtubeIconSource": {
+                       "clientResource": {
+                        "icon": "YTICON_OUTLINE_INFO_CIRCLE_S24"
+                       }
+                      }
+                     }
+                    }
+                   ]
+                  },
+                  "elcShouldLogExplicitGestures": true,
+                  "leadingImageAccessoryType": "LIST_ITEM_IMAGE_ACCESSORY_TYPE_ICON",
+                  "trailingLabel": {
+                   "content": "Mit KI erstellt",
+                   "commandRuns": [
+                    {
+                     "startIndex": 0,
+                     "length": 15,
+                     "onTap": {
+                      "innertubeCommand": {
+                       "showSheetCommand": {
+                        "panelLoadingStrategy": {
+                         "inlineContent": {
+                          "sheetViewModel": {
+                           "content": {
+                            "linearLayoutViewModel": {
+                             "items": [
+                              {
+                               "listItemViewModel": {
+                                "title": {
+                                 "content": "Mit KI erstellt"
+                                },
+                                "disableHorizontalPadding": true,
+                                "titleTypographyToken": {
+                                 "ytSysTypographyTypestackReference": "YT_SYS_TYPOGRAPHY_TYPESTACK_REFERENCE_BODY_M_HEAVY"
+                                }
+                               }
+                              },
+                              {
+                               "basicContentViewModel": {
+                                "paragraphs": [
+                                 {
+                                  "text": {
+                                   "content": "Audioinhalte oder visuelle Inhalte wurden verändert oder vollständig mithilfe von KI generiert. Weitere Informationen",
+                                   "commandRuns": [
+                                    {
+                                     "startIndex": 96,
+                                     "length": 21,
+                                     "onTap": {
+                                      "innertubeCommand": {
+                                       "commandMetadata": {
+                                        "webCommandMetadata": {
+                                         "url": "//support.google.com/youtube/answer/15447836?hl=de",
+                                         "webPageType": "WEB_PAGE_TYPE_UNKNOWN",
+                                         "rootVe": 83769
+                                        }
+                                       },
+                                       "urlEndpoint": {
+                                        "url": "//support.google.com/youtube/answer/15447836?hl=de",
+                                        "target": "TARGET_NEW_WINDOW"
+                                       }
+                                      }
+                                     }
+                                    }
+                                   ],
+                                   "styleRuns": [
+                                    {
+                                     "startIndex": 96,
+                                     "length": 21,
+                                     "fontColor": 4278607828
+                                    }
+                                   ]
+                                  },
+                                  "textTypographyToken": {
+                                   "ytSysTypographyTypestackReference": "YT_SYS_TYPOGRAPHY_TYPESTACK_REFERENCE_BODY_M_DEFAULT"
+                                  }
+                                 }
+                                ]
+                               }
+                              }
+                             ],
+                             "linearLayoutContainerConfiguration": {
+                              "flexDirection": "FLEX_DIRECTION_COLUMN",
+                              "padding": {
+                               "horizontal": "LINEAR_LAYOUT_SPACE_S4",
+                               "vertical": "LINEAR_LAYOUT_SPACE_S3"
+                              }
+                             },
+                             "rendererContext": {
+                              "loggingContext": {}
+                             }
+                            }
+                           }
+                          }
+                         }
+                        }
+                       }
+                      }
+                     }
+                    }
+                   ],
+                   "styleRuns": [
+                    {
+                     "startIndex": 0,
+                     "length": 15,
+                     "fontColor": 4279440147
+                    }
+                   ],
+                   "attachmentRuns": [
+                    {
+                     "startIndex": 15,
+                     "length": 0,
+                     "element": {
+                      "type": {
+                       "imageType": {
+                        "image": {
+                         "sources": [
+                          {
+                           "clientResource": {
+                            "imageName": "chevron_down",
+                            "imageColor": 4279440147
+                           }
+                          }
+                         ]
+                        }
+                       }
+                      },
+                      "properties": {
+                       "layoutProperties": {
+                        "height": {
+                         "value": 18,
+                         "unit": "DIMENSION_UNIT_POINT"
+                        },
+                        "width": {
+                         "value": 18,
+                         "unit": "DIMENSION_UNIT_POINT"
+                        },
+                        "margin": {
+                         "start": {
+                          "value": 4,
+                          "unit": "DIMENSION_UNIT_POINT"
+                         }
+                        }
+                       }
+                      }
+                     },
+                     "alignment": "ALIGNMENT_VERTICAL_CENTER"
+                    }
+                   ]
+                  },
+                  "leadingIconAccessorySize": "LIST_ITEM_ICON_ACCESSORY_SIZE_XSMALL",
+                  "labelTextColorToken": {
+                   "ytSysColorBaselineReference": "YT_SYS_COLOR_BASELINE_REFERENCE_TEXT_SECONDARY"
+                  },
+                  "horizontalPaddingToken": {
+                   "spacing": 8
+                  },
+                  "leadingIconColorToken": {
+                   "ytSysColorBaselineReference": "YT_SYS_COLOR_BASELINE_REFERENCE_TEXT_SECONDARY"
+                  },
+                  "titleMaxLines": 1,
+                  "titleTypographyToken": {
+                   "ytSysTypographyTypestackReference": "YT_SYS_TYPOGRAPHY_TYPESTACK_REFERENCE_BODY_M_DEFAULT"
+                  },
+                  "trailingLabelTypographyToken": {
+                   "ytSysTypographyTypestackReference": "YT_SYS_TYPOGRAPHY_TYPESTACK_REFERENCE_BODY_M_HEAVY"
+                  },
+                  "leadingAssetAccessorySize": {
+                   "ytSysMeasurementReference": "YT_SYS_MEASUREMENT_REFERENCE_ICON_SIZE_STANDARD"
+                  },
+                  "rendererContext": {
+                   "loggingContext": {},
+                   "commandContext": {
+                    "onTap": {
+                     "innertubeCommand": {
+                      "showSheetCommand": {
+                       "panelLoadingStrategy": {
+                        "inlineContent": {
+                         "sheetViewModel": {
+                          "content": {
+                           "linearLayoutViewModel": {
+                            "items": [
+                             {
+                              "listItemViewModel": {
+                               "title": {
+                                "content": "Mit KI erstellt"
+                               },
+                               "disableHorizontalPadding": true,
+                               "titleTypographyToken": {
+                                "ytSysTypographyTypestackReference": "YT_SYS_TYPOGRAPHY_TYPESTACK_REFERENCE_BODY_M_HEAVY"
+                               }
+                              }
+                             },
+                             {
+                              "basicContentViewModel": {
+                               "paragraphs": [
+                                {
+                                 "text": {
+                                  "content": "Audioinhalte oder visuelle Inhalte wurden verändert oder vollständig mithilfe von KI generiert. Weitere Informationen",
+                                  "commandRuns": [
+                                   {
+                                    "startIndex": 96,
+                                    "length": 21,
+                                    "onTap": {
+                                     "innertubeCommand": {
+                                      "commandMetadata": {
+                                       "webCommandMetadata": {
+                                        "url": "//support.google.com/youtube/answer/15447836?hl=de",
+                                        "webPageType": "WEB_PAGE_TYPE_UNKNOWN",
+                                        "rootVe": 83769
+                                       }
+                                      },
+                                      "urlEndpoint": {
+                                       "url": "//support.google.com/youtube/answer/15447836?hl=de",
+                                       "target": "TARGET_NEW_WINDOW"
+                                      }
+                                     }
+                                    }
+                                   }
+                                  ],
+                                  "styleRuns": [
+                                   {
+                                    "startIndex": 96,
+                                    "length": 21,
+                                    "fontColor": 4278607828
+                                   }
+                                  ]
+                                 },
+                                 "textTypographyToken": {
+                                  "ytSysTypographyTypestackReference": "YT_SYS_TYPOGRAPHY_TYPESTACK_REFERENCE_BODY_M_DEFAULT"
+                                 }
+                                }
+                               ]
+                              }
+                             }
+                            ],
+                            "linearLayoutContainerConfiguration": {
+                             "flexDirection": "FLEX_DIRECTION_COLUMN",
+                             "padding": {
+                              "horizontal": "LINEAR_LAYOUT_SPACE_S4",
+                              "vertical": "LINEAR_LAYOUT_SPACE_S3"
+                             }
+                            },
+                            "rendererContext": {
+                             "loggingContext": {}
+                            }
+                           }
+                          }
+                         }
+                        }
+                       }
+                      }
+                     }
+                    }
+                   }
+                  }
+                 }
+                }
+               ]
+              }
+             }
+            ],
+            "rendererContext": {
+             "loggingContext": {}
+            }
+           }
+          }
+         ],
+         "sectionIdentifier": "video-details-section"
+        }
+       }
+      ]
+     }
+    }
+   }
+  }
+ ]
+}

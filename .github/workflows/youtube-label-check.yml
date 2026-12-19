@@ -1,0 +1,39 @@
+# .github/workflows/youtube-label-check.yml
+# Weekly live check: does the add-on still find YouTube's own "Made with AI" label? (tests/live/)
+# YouTube's watch data is internal and undocumented, so it can change without notice.
+# On a failed scheduled run, an issue is opened (or the open one gets a comment).
+name: YouTube label check
+
+on:
+  schedule:
+    - cron: "23 5 * * 1"   # Mondays 05:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Live check against YouTube
+        working-directory: tests
+        run: npm run test:live 2>&1 | tee live.log
+
+      - name: Report failure as an issue
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TITLE="YouTube AI label check failed"
+          BODY=$(printf 'The weekly live check could not confirm YouTube'"'"'s AI label detection.\n\nRun: %s/%s/actions/runs/%s\n\n```\n%s\n```\n' \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$(grep -E 'not ok|Error|assert|HTTP' tests/live.log | head -40)")
+          NUM=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number')
+          if [ -n "$NUM" ]; then gh issue comment "$NUM" --body "$BODY"; else gh issue create --title "$TITLE" --body "$BODY"; fi

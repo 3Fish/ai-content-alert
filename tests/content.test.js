@@ -43,7 +43,7 @@ async function youtubePage(id, data) {
     runtime: { getManifest: () => ({ version: "t" }), sendMessage: async () => null, onMessage: { addListener() {} } }
   };
   w.console.info = () => {};
-  for (const f of ["defaults.js", "content.js"]) {
+  for (const f of ["defaults.js", "ytlabel.js", "content.js"]) {
     const sc = doc.createElement("script");
     sc.textContent = fs.readFileSync(path.join(ROOT, f), "utf8");
     doc.head.append(sc);
@@ -98,7 +98,7 @@ test("YouTube: 'Mit KI erstellt' gives an M badge; auto-dubbing, a stale descrip
   };
   w.fetch = async () => { throw new Error("offline"); }; // page data unavailable: the visible page is the fallback
   w.console.info = () => {};
-  for (const f of ["defaults.js", "content.js"]) {
+  for (const f of ["defaults.js", "ytlabel.js", "content.js"]) {
     const sc = doc.createElement("script");
     sc.textContent = fs.readFileSync(path.join(ROOT, f), "utf8");
     doc.head.append(sc);

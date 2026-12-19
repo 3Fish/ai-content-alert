@@ -25,6 +25,7 @@ This is the product's most important rule. Every change must keep it.
 | File | Role |
 |---|---|
 | `manifest.json` | ID `ai-content-badges@addons.3fish.org` (since v0.12.2). **Never reuse** `ai-content-badges@3fish.org`: Dirk created and deleted it on AMO, and AMO blocks IDs of deleted add-ons forever ("Duplicate add-on ID found"). Older test ID `ai-content-badges@local`. Each ID has separate storage. `data_collection_permissions`: required `none`, optional `websiteContent`, `browsingActivity`. MV2, background scripts in load order: `ort/ort.wasm.min.js`, `defaults.js`, `cachestore.js`, `lib/tokenizers.min.js`, `localmodel.js`, `models.js`, `textmodel.js`, `remote.js`, `background.js`. CSP allows `wasm-unsafe-eval`. |
+| `ytlabel.js` | `AISCAN_YT`: parses YouTube's watch data for its AI label (`labelInWatchData`, `structure`, `requestBody`). Content script (before `content.js`), also loaded by `tests/youtube.test.js` (saved real answers in `tests/fixtures/youtube/`, session data removed) and `tests/live/` (live check, `npm run test:live`). |
 | `defaults.js` | `AISCAN_DEFAULTS`, shared by background, content script, options, popup. Includes the default `textModels` list. |
 | `content.js` / `content.css` | `blob:` images (AI chat apps such as ChatGPT) are read in the page (fetch, else canvas) and sent as bytes (`analyzeImageBytes`), since the background cannot load them. Finds text blocks (one badge per paragraph ≥ `minBlockChars`; shorter than `minTextChars` → scored together with neighbours), images, videos; lazy via IntersectionObserver; badges in an overlay layer for media. Reads settings **directly from storage** (asking the background raced). Each script copy has an `INSTANCE` id and removes badges of other copies (stale scripts after add-on updates). Restarts only when keys in `PAGE_KEYS` change. |
 | `background.js` | Messaging, metadata scan (C2PA/IPTC `trainedAlgorithmicMedia`, SD/ComfyUI params, generator names; video files since v0.12.8: `videoMeta` walks MP4 top-level boxes per C2PA 2.2 A.5 — C2PA `uuid` d8fec3d6-…-c481 after `ftyp`/before `moov`+`mdat`, `update` box last in file, XMP `uuid` be7acfcb-…, `Link: rel=c2pa-manifest`; only metadata boxes are scanned, never `mdat`; signatures not verified; cache key `v:c2pa1:`), remote detector calls with on-device fallback, video frame capture via `tabs.captureVisibleTab`, cache keys, settings migration (v0.10 deletes the old commercial-API settings and their cached results). |
@@ -38,6 +39,7 @@ This is the product's most important rule. Every change must keep it.
 | `tools/german-model/` | Conversion script + model card for the German ONNX model (the 142 MB file is on Hugging Face, too big for git). |
 | `PRIVACY.md` | Privacy policy (draft, Dirk responsible). Stays in the repo because the AMO listing links to its public URL. |
 | `.github/workflows/release-amo.yml` | Release to AMO on a pushed tag `vX.Y.Z` (see "Releasing to AMO"). Added by Dirk. |
+| `.github/workflows/youtube-label-check.yml` | Weekly (Mon 05:23 UTC) + manual: `npm run test:live` against YouTube (labelled video zJNCkxpwsuY, auto-dubbed -zM0ZJzOhQg, plain dQw4w9WgXcQ); a failed scheduled run opens or comments on the issue "YouTube AI label check failed". Added at Dirk's request (v0.12.10). Not tested in Actions yet. |
 | `tools/image-eval/` | Benchmark for image models (not packaged): Commons test set (`set.json`: 350 real pre-2022 images in 7 kinds, 471 AI images by generator), models pinned by revision + SHA-256 (`models.json`), ONNX Runtime Web WASM in Node, variants web / video frame / thumbnail, report with Wilson intervals. `parity.mjs` compares the add-on's canvas preprocessing (in Chromium) with the tool's sharp preprocessing. See its README. |
 | `tools/build-tokenizers/` | Reproducible build of `lib/tokenizers.min.js` (pinned versions, `npm run verify` compares byte for byte). Needed for AMO source review. |
 
@@ -75,7 +77,7 @@ This is the product's most important rule. Every change must keep it.
 
 ## How to test
 Committed tests: `tests/` (`cd tests && npm install && npm test`, `node:test`, devDeps `fake-indexeddb`, `jsdom`).
-They cover `remote.js`, `background.js` (vm context, model code stubbed), the options page and the YouTube label in `content.js` (jsdom). Extend them with every change.
+They cover `remote.js`, `background.js` (vm context, model code stubbed), the options page, the YouTube label in `content.js` (jsdom), `ytlabel.js` on saved YouTube answers, and `scripts.test.js`: all background scripts (and all content scripts) loaded together in manifest order, as Firefox does. Extend them with every change.
 Not yet covered by committed tests (approach that worked earlier):
 - Background / model code: run the real files in Node with `vm` contexts and shims (`browser.storage`, `caches`, `fetch`),
   with `onnxruntime-web`'s `ort.node.min.mjs` (same WASM kernels as Firefox).
@@ -119,6 +121,9 @@ Not yet covered by committed tests (approach that worked earlier):
   video has the same section with bodyHeader "Auto-dubbed" and no badge. Only description panels and title badges are searched;
   answers for another video id are rejected. The visible-page check (de/en) stays as fallback. PRIVACY.md item 2 describes the request.
   Untested in Firefox: whether YouTube accepts the request from the content script.
+- v0.12.8 and v0.12.9 were broken: `const hex` in background.js collided with `function hex` in models.js (one shared scope),
+  background.js did not load, every badge showed `AI ? !` "Receiving end does not exist" (Dirk, Dec 2026). Fixed in v0.12.10;
+  `tests/scripts.test.js` now catches such collisions. Never give a top-level name in one background script that another uses.
 - Extend `tests/` to the model code (real ONNX inference) and the content script.
 
 ## Releasing to AMO

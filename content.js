@@ -347,18 +347,10 @@
     }
   }
 
-  /* ---------- YouTube's own AI label ---------- */
-  // YouTube marks disclosed videos under "How this content was made". There is no official way to read it: the
-  // Data API's status.containsSyntheticMedia is "not returned by videos.list". Two sources, in this order:
-  // 1. The watch data the YouTube page itself loads (youtubei/v1/next), requested in English without cookies, so the
-  //    label text does not depend on the user's language: howThisWasMadeSectionViewModel.bodyHeader = "Made with AI",
-  //    and a title badge "AI: Content was made with AI" (seen Dec 2026). Same section: "Auto-dubbed" — not a label.
-  // 2. Fallback, the visible page: the item's trailing label "Mit KI erstellt" / "Made with AI" (German/English UI only).
-  // The help link (support answer 15447836) is shared by several notes, so only the label text tells them apart.
+  /* ---------- YouTube's own AI label (parsing in ytlabel.js) ---------- */
+  // Two sources, in this order: 1. YouTube's watch data in English (any UI language), 2. fallback, the visible
+  // page: the item's trailing label "Mit KI erstellt" / "Made with AI" (German/English UI only).
   const IS_YOUTUBE = /(^|\.)youtube\.com$/i.test(location.hostname);
-  const YT_AI_LABELS = new Set(["mit ki erstellt", "made with ai", "altered or synthetic content"]);
-  const YT_EN_BADGE = "ai: content was made with ai";
-  const YT_CLIENT_VERSION = "2.20261217.11.00"; // used when the page's own version cannot be read
   const ytData = new Map(); // video id -> Promise of { label } (one request per video and page load)
 
   const siteLabel = (text, how) => ({ score: 90, source: "meta", label: "site",
@@ -373,47 +365,18 @@
       const v = window.wrappedJSObject.ytcfg.get("INNERTUBE_CLIENT_VERSION");
       if (/^\d+\.\d{8}\.\d{2}\.\d{2}$/.test(v)) return v;
     } catch (e) { /* not readable */ }
-    return YT_CLIENT_VERSION;
-  }
-
-  /** The label in YouTube's watch data (English): its text, or null. Only the description and the title badges
-   *  are searched, not recommendations or comments. */
-  function labelInWatchData(d, id) {
-    if (!d || !d.currentVideoEndpoint || !d.currentVideoEndpoint.watchEndpoint ||
-        d.currentVideoEndpoint.watchEndpoint.videoId !== id) throw new Error("answer is for another video");
-    let found = null;
-    const walk = (o, depth) => {
-      if (found || !o || typeof o !== "object" || depth > 40) return;
-      const h = o.howThisWasMadeSectionViewModel;
-      if (h && h.bodyHeader && YT_AI_LABELS.has(String(h.bodyHeader.content || "").trim().toLowerCase())) { found = h.bodyHeader.content.trim(); return; }
-      const li = o.listItemViewModel;
-      if (li && li.trailingLabel && YT_AI_LABELS.has(String(li.trailingLabel.content || "").trim().toLowerCase())) { found = li.trailingLabel.content.trim(); return; }
-      for (const k in o) walk(o[k], depth + 1);
-    };
-    for (const p of d.engagementPanels || []) {
-      const r = p && p.engagementPanelSectionListRenderer;
-      if (r && r.content && r.content.structuredDescriptionContentRenderer) walk(r.content.structuredDescriptionContentRenderer, 0);
-    }
-    if (found) return found;
-    const results = (((d.contents || {}).twoColumnWatchNextResults || {}).results || {}).results;
-    for (const c of (results && results.contents) || []) {
-      for (const b of ((c.videoPrimaryInfoRenderer || {}).badges) || []) {
-        const m = b.metadataBadgeRenderer;
-        if (m && m.accessibilityData && String(m.accessibilityData.label || "").trim().toLowerCase() === YT_EN_BADGE) return "Made with AI";
-      }
-    }
-    return null;
+    return AISCAN_YT.CLIENT_VERSION;
   }
 
   /** Asks YouTube (as the page itself does) for the watch data in English. Errors resolve to { error }. */
   function youtubeDataLabel(id) {
     if (!ytData.has(id)) {
       const doFetch = (typeof content !== "undefined" && content.fetch) ? content.fetch.bind(content) : fetch;
-      ytData.set(id, doFetch(location.origin + "/youtubei/v1/next?prettyPrint=false", {
+      ytData.set(id, doFetch(location.origin + AISCAN_YT.ENDPOINT, {
         method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ context: { client: { clientName: "WEB", clientVersion: pageClientVersion(), hl: "en", gl: "US" } }, videoId: id })
+        body: AISCAN_YT.requestBody(id, pageClientVersion())
       }).then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-        .then(d => ({ label: labelInWatchData(d, id) }))
+        .then(d => ({ label: AISCAN_YT.labelInWatchData(d, id) }))
         .catch(e => { ytData.delete(id); return { error: String(e && e.message || e) }; }));
     }
     return ytData.get(id);
@@ -432,7 +395,7 @@
       const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
       for (let n = walker.nextNode(); n; n = walker.nextNode()) {
         const text = n.nodeValue.replace(/\s+/g, " ").trim();
-        if (text.length <= 40 && YT_AI_LABELS.has(text.toLowerCase())) return siteLabel(text, " (shown on the page)");
+        if (text.length <= 40 && AISCAN_YT.isLabel(text)) return siteLabel(text, " (shown on the page)");
       }
     }
     return null;

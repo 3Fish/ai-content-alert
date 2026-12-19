@@ -4,11 +4,14 @@
   "license": "GPL-3.0-or-later",
   "description": "Tests for AI Content Badges. Run: cd tests && npm install && npm test",
   "scripts": {
-    "test": "node --test --test-concurrency=1 *.test.js"
+    "test": "node --test --test-concurrency=1 *.test.js",
+    "test:live": "node --test --test-concurrency=1 live/*.test.js"
   },
   "devDependencies": {
     "fake-indexeddb": "^6.0.0",
     "jsdom": "^26.0.0"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  }
 }

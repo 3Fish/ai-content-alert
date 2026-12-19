@@ -396,7 +396,7 @@ const XMP_BOX = "be7acfcb97a942e89c71999491e3afac";
 const MAX_META_BOX = 4 * 1024 * 1024;
 const MAX_TOP_BOXES = 64;
 
-const hex = (u8, a, b) => Array.from(u8.subarray(a, b), x => x.toString(16).padStart(2, "0")).join("");
+const bytesHex = (u8, a, b) => Array.from(u8.subarray(a, b), x => x.toString(16).padStart(2, "0")).join("");
 const fourcc = (u8, a) => String.fromCharCode(u8[a], u8[a + 1], u8[a + 2], u8[a + 3]);
 
 /** Bytes [start, start+len) of a file: { bytes, total, ranged, link }, or null if the server cannot start there. */
@@ -453,7 +453,7 @@ async function bmffMetaBoxes(url, first) {
     }
     if (size < hdr) { problem = "damaged box structure"; break; }
     if (type === "uuid" && h.length >= hdr + 16) {
-      const ext = hex(h, hdr, hdr + 16);
+      const ext = bytesHex(h, hdr, hdr + 16);
       const kind = ext === C2PA_BOX ? "c2pa" : ext === XMP_BOX ? "xmp" : "";
       if (kind) {
         if (size > MAX_META_BOX) problem = "a metadata box is larger than 4 MB and was skipped";
