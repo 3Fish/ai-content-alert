@@ -122,7 +122,7 @@ Not yet covered by committed tests (approach that worked earlier):
   answers for another video id are rejected. The visible-page check (de/en) stays as fallback. PRIVACY.md item 2 describes the request.
   Untested in Firefox: whether YouTube accepts the request from the content script.
 - v0.12.8 and v0.12.9 were broken: `const hex` in background.js collided with `function hex` in models.js (one shared scope),
-  background.js did not load, every badge showed `AI ? !` "Receiving end does not exist" (Dirk, Dec 2026). Fixed in v0.12.10;
+  background.js did not load, every badge showed `AI ? !` "Receiving end does not exist" (Dirk, Dec 2026). Fixed in v0.12.10 (Dirk: "looks good" in Firefox; not confirmed which source the YouTube label came from);
   `tests/scripts.test.js` now catches such collisions. Never give a top-level name in one background script that another uses.
 - Extend `tests/` to the model code (real ONNX inference) and the content script.
 
