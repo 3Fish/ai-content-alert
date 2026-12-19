@@ -75,7 +75,7 @@ This is the product's most important rule. Every change must keep it.
 
 ## How to test
 Committed tests: `tests/` (`cd tests && npm install && npm test`, `node:test`, devDeps `fake-indexeddb`, `jsdom`).
-They cover `remote.js`, `background.js` (vm context, model code stubbed) and the options page. Extend them with every change.
+They cover `remote.js`, `background.js` (vm context, model code stubbed), the options page and the YouTube label in `content.js` (jsdom). Extend them with every change.
 Not yet covered by committed tests (approach that worked earlier):
 - Background / model code: run the real files in Node with `vm` contexts and shims (`browser.storage`, `caches`, `fetch`),
   with `onnxruntime-web`'s `ort.node.min.mjs` (same WASM kernels as Firefox).
@@ -101,6 +101,13 @@ Not yet covered by committed tests (approach that worked earlier):
 - v0.12.5: unreadable images (other URL schemes, SVG, > 8 MB) give `AI –`, not `AI ?` (was a core-rule bug). `blob:` reading confirmed by Dirk in Firefox on ChatGPT (fetch path: C2PA label read, `AI 99% M`); canvas fallback untested.
   Video frames confirmed by Dirk in Firefox on YouTube (v0.12.5): real presenter 6 % → `AI ?`; space-ship scene 99 % → `AI 99% L`
   (unknown whether that video is AI or CGI; CGI is a known false-positive weak spot). Captured frames include site overlays (captions, labels).
+- v0.12.6: YouTube's own AI label → `AI 90% M` (content.js `youtubeLabel`). Found by Dirk (Dec 2026, German UI): description
+  section "Wie wurde dieser Inhalt erstellt?", item title "Mit KI erstellt" in `yt-list-item-view-model` (`.ytListItemViewModelTitle`).
+  Not in `ytInitialData` on his page. The same section holds "Auto-dubbed" and "Captured with a camera"; the help link
+  (support answer 15447836) is shared by all, so only the title distinguishes them; titles are localised (only en/de known).
+  "AI-generated video summary" / answer 14089423 is YouTube's own summary, not a label. Untested in Firefox: whether the item
+  exists while the description is collapsed, Shorts, and whether `ytd-watch-flexy` has `video-id`.
+  Also fixed: YouTube swaps videos in place (same `<video>`), the badge kept the previous video's result; now redone on each new address.
 - Extend `tests/` to the model code (real ONNX inference) and the content script.
 
 ## Releasing to AMO

@@ -5,7 +5,7 @@ The letter tells you where the number comes from:
 
 | Badge | Source | How much to trust it |
 |---|---|---|
-| `M` | Embedded provenance metadata: C2PA/IPTC `trainedAlgorithmicMedia`, SD/ComfyUI parameters, generator names | Strong when present, but most platforms strip metadata |
+| `M` | Embedded provenance metadata: C2PA/IPTC `trainedAlgorithmicMedia`, SD/ComfyUI parameters, generator names; on YouTube, the site's own "Made with AI" / "Mit KI erstellt" label (90 %) | Strong when present, but most platforms strip metadata; YouTube's label depends on creators disclosing, and only English and German titles are recognised |
 | `A` | A remote detector you configured yourself (any HTTP classifier, see below) | As good as that classifier — the add-on cannot judge it |
 | `L` | On-device model: images, video frames, and text (a % only at the model's threshold — images 96 %, text 80 % — otherwise `AI ?`) | Medium. Images: catches ~3 in 4 AI images from 2025–26 generators, wrongly flags ~1 in 20 real images (own test, see below) |
 | `H` (dashed, `~`) | Old style heuristic, **off by default** | Measured at chance level (AUC 0.52). Don't use it |

@@ -1,0 +1,77 @@
+// content.js in jsdom: YouTube's own "Made with AI" label on videos.
+"use strict";
+const { test } = require("node:test");
+const assert = require("node:assert");
+const fs = require("fs"), path = require("path");
+const { JSDOM } = require("jsdom");
+const { ROOT } = require("./helpers");
+
+const tick = () => new Promise(r => setTimeout(r, 20));
+
+test("YouTube: 'Mit KI erstellt' gives an M badge; auto-dubbing, a stale description or a new video do not", async () => {
+  const dom = new JSDOM(`<body><ytd-watch-flexy video-id="abc"><div id="desc"></div><video></video></ytd-watch-flexy></body>`,
+    { url: "https://www.youtube.com/watch?v=abc", runScripts: "dangerously", pretendToBeVisual: true });
+  const w = dom.window, doc = w.document;
+  const intervals = [];
+  w.setInterval = fn => { intervals.push(fn); return intervals.length; };
+  w.clearInterval = id => { intervals[id - 1] = null; };
+  let now = 1e12;
+  w.Date.now = () => now;
+  const later = async ms => { now += ms; intervals.forEach(f => f && f()); await tick(); };
+  w.IntersectionObserver = class {
+    constructor(cb) { this.cb = cb; }
+    observe(el) { queueMicrotask(() => this.cb([{ isIntersecting: true, target: el }])); }
+    unobserve() {} disconnect() {}
+  };
+  w.browser = {
+    storage: { local: { get: async d => Object.assign({}, d, { scanText: false, scanImages: false, scanVideos: true }) },
+      onChanged: { addListener() {} } },
+    runtime: { getManifest: () => ({ version: "t" }), sendMessage: async () => null, onMessage: { addListener() {} } }
+  };
+  w.console.info = () => {};
+  for (const f of ["defaults.js", "content.js"]) {
+    const sc = doc.createElement("script");
+    sc.textContent = fs.readFileSync(path.join(ROOT, f), "utf8");
+    doc.head.append(sc);
+  }
+  await tick(); await tick();
+  const badge = () => doc.querySelector("#aiscan-layer aiscan-badge");
+  const item = title => {
+    const el = doc.createElement("yt-list-item-view-model");
+    el.innerHTML = `<div class="ytListItemViewModelTitleWrapper"><span class="ytAttributedStringHost ytListItemViewModelTitle">${title}</span></div>`;
+    doc.getElementById("desc").append(el);
+    return el;
+  };
+  assert.equal(badge().textContent, "AI ▶", "no frame yet: play prompt");
+
+  item("Auto-dubbed");
+  await later(4000);
+  assert.equal(badge().textContent, "AI ▶", "auto-dubbing is not an AI label for the video");
+
+  const label = item("Mit KI erstellt");
+  await later(1500);
+  assert.equal(badge().textContent, "AI 90%M");
+  assert.match(badge().title, /site labels this as made with AI/);
+  assert.match(badge().title, /not a check by this add-on/);
+
+  // A later frame result does not replace the label.
+  await later(1500);
+  assert.equal(badge().textContent, "AI 90%M");
+
+  // YouTube switches to another video in place; the description still belongs to the old one.
+  w.history.pushState({}, "", "/watch?v=def");
+  await later(1500);
+  assert.equal(badge().textContent, "AI ▶", "the old video's label must not stay");
+  await later(4000);
+  assert.equal(badge().textContent, "AI ▶", "stale description (video-id still abc) is ignored");
+
+  // The page catches up: new video, no label.
+  doc.querySelector("ytd-watch-flexy").setAttribute("video-id", "def");
+  label.remove();
+  await later(1500);
+  assert.equal(badge().textContent, "AI ▶");
+  item("Made with AI");
+  await later(1500);
+  assert.equal(badge().textContent, "AI 90%M");
+  w.close();
+});

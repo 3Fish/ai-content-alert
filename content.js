@@ -218,6 +218,7 @@
     if (res.unchecked) return "Not checked by an AI detector";
     if (s == null) return "No evidence either way (this does not mean human-made)";
     const likely = s >= 70 ? "likely AI" : s >= 35 ? "unclear" : "likely not AI";
+    if (res.source === "meta" && res.label === "site") return `${s}% — the site labels this as made with AI`;
     if (res.source === "meta") return `${s}% — the file itself is labelled as AI`;
     if (res.source === "api") return `${s}% — ${likely}, according to a detector`;
     if (res.source === "local") return `${s}% — ${likely} (checked on your device)`;
@@ -231,6 +232,7 @@
 
   function render(b, res) {
     if (!S || b.__state !== S) { b.remove(); return; }
+    if (b.__pinned) return; // a site's own AI label is not replaced by a later frame check
     res = res || { score: null, source: "error", detail: "No response" };
     if (isFinding(res)) S.stats.flagged++;
     if (S.settings.findingsOnly && !isFinding(res)) { b.__hide && b.__hide(); }
@@ -345,7 +347,59 @@
     }
   }
 
+  /* ---------- YouTube's own AI label ---------- */
+  // YouTube marks disclosed videos in the description under "How this content was made".
+  // The same section also holds other notes (auto-dubbing, "Captured with a camera"), and its
+  // help link is shared by all of them, so only the visible title tells them apart. Titles seen:
+  // "Mit KI erstellt" (German UI, Dec 2026), "Made with AI" (YouTube help). Other UI languages are not recognised.
+  const IS_YOUTUBE = /(^|\.)youtube\.com$/i.test(location.hostname);
+  const YT_AI_LABELS = new Set(["mit ki erstellt", "made with ai", "altered or synthetic content"]);
+
+  /** The label for the video the page shows now, or null. Absence means nothing. */
+  function youtubeLabel() {
+    const id = new URLSearchParams(location.search).get("v");
+    const flexy = document.querySelector("ytd-watch-flexy");
+    if (!id || !flexy) return null;
+    const shown = flexy.getAttribute("video-id");
+    if (shown && shown !== id) return null; // description still from the previous video
+    for (const t of flexy.querySelectorAll("yt-list-item-view-model [class*='Title']")) {
+      if (t.children.length) continue;
+      const text = t.textContent.trim();
+      if (YT_AI_LABELS.has(text.toLowerCase()))
+        return { score: 90, source: "meta", label: "site",
+          detail: `YouTube shows the label “${text}” on this video: the creator disclosed AI use, YouTube added the label, ` +
+            "or the video's Content Credentials say it was made with AI. It covers fully generated and meaningfully altered content.\n" +
+            "This is YouTube's label, not a check by this add-on. Videos without it can still be made with AI." };
+    }
+    return null;
+  }
+
+  /** YouTube swaps videos without loading a new page and keeps the same <video> element:
+   *  start over on each new address, and look for the label for two minutes (it loads late). */
+  function watchYoutube(v, b) {
+    let page = location.href, since = Date.now(), found = false;
+    const t = setInterval(() => {
+      if (!S || b.__state !== S || !v.isConnected) return clearInterval(t);
+      if (location.href !== page) {
+        page = location.href; since = Date.now(); found = false; b.__pinned = false;
+        b.dataset.level = "pending"; b.textContent = "AI …"; b.title = "Analysing…";
+        if (S.settings.findingsOnly) b.__hide && b.__hide();
+        analyzeVideoContent(v, b).catch(e => render(b, { score: null, source: "error", detail: String(e && e.message || e) }));
+        return;
+      }
+      if (found || Date.now() - since > 120000 || Date.now() - since < 3000) return;
+      const r = youtubeLabel();
+      if (r) { found = true; render(b, r); b.__pinned = true; }
+    }, 1500);
+    S.timers.push(t);
+  }
+
   async function analyzeVideo(v, b) {
+    if (IS_YOUTUBE) watchYoutube(v, b);
+    return analyzeVideoContent(v, b);
+  }
+
+  async function analyzeVideoContent(v, b) {
     const src = v.currentSrc || v.src || (v.querySelector("source") || {}).src || "";
     if (/^https?:/i.test(src)) {
       const m = await send({ type: "videoMeta", url: src });
