@@ -8,6 +8,74 @@ const { ROOT } = require("./helpers");
 
 const tick = () => new Promise(r => setTimeout(r, 20));
 
+// Watch data as YouTube's youtubei/v1/next returns it in English (shapes seen Dec 2026).
+const watchData = (id, header, badge) => ({
+  currentVideoEndpoint: { watchEndpoint: { videoId: id } },
+  engagementPanels: [{ engagementPanelSectionListRenderer: { content: { structuredDescriptionContentRenderer: { items: [
+    header ? { howThisWasMadeSectionViewModel: { sectionTitle: { content: "How this was made" }, bodyHeader: { content: header },
+      bodyText: { content: "…" } } } : { videoDescriptionHeaderRenderer: {} }
+  ] } } } }],
+  contents: { twoColumnWatchNextResults: { results: { results: { contents: [{ videoPrimaryInfoRenderer: {
+    badges: badge ? [{ metadataBadgeRenderer: { label: "AI", accessibilityData: { label: badge } } }] : undefined } }] } },
+    secondaryResults: { secondaryResults: { results: [{ title: "Made with AI" }] } } } }
+});
+
+async function youtubePage(id, data) {
+  const dom = new JSDOM(`<body><ytd-watch-flexy video-id="${id}"><div id="desc"></div><video></video></ytd-watch-flexy></body>`,
+    { url: "https://www.youtube.com/watch?v=" + id, runScripts: "dangerously", pretendToBeVisual: true });
+  const w = dom.window, doc = w.document;
+  const requests = [];
+  w.fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    requests.push({ url, init, body });
+    const d = data[body.videoId];
+    if (d instanceof Error) throw d;
+    return { ok: true, json: async () => d || watchData(body.videoId) };
+  };
+  w.IntersectionObserver = class {
+    constructor(cb) { this.cb = cb; }
+    observe(el) { queueMicrotask(() => this.cb([{ isIntersecting: true, target: el }])); }
+    unobserve() {} disconnect() {}
+  };
+  w.browser = {
+    storage: { local: { get: async d => Object.assign({}, d, { scanText: false, scanImages: false, scanVideos: true }) },
+      onChanged: { addListener() {} } },
+    runtime: { getManifest: () => ({ version: "t" }), sendMessage: async () => null, onMessage: { addListener() {} } }
+  };
+  w.console.info = () => {};
+  for (const f of ["defaults.js", "content.js"]) {
+    const sc = doc.createElement("script");
+    sc.textContent = fs.readFileSync(path.join(ROOT, f), "utf8");
+    doc.head.append(sc);
+  }
+  for (let i = 0; i < 4; i++) await tick();
+  return { w, doc, requests, badge: () => doc.querySelector("#aiscan-layer aiscan-badge") };
+}
+
+test("YouTube page data in English: 'Made with AI' gives an M badge in any UI language", async () => {
+  const p = await youtubePage("abc", { abc: watchData("abc", "Made with AI", "AI: Content was made with AI") });
+  assert.equal(p.badge().textContent, "AI 90%M");
+  assert.match(p.badge().title, /“Made with AI” \(YouTube's page data\)/);
+  const req = p.requests[0];
+  assert.equal(req.url, "https://www.youtube.com/youtubei/v1/next?prettyPrint=false");
+  assert.equal(req.init.credentials, "omit");
+  assert.equal(req.body.context.client.hl, "en");
+  assert.equal(req.body.videoId, "abc");
+  p.w.close();
+});
+
+test("YouTube page data: auto-dubbing, a recommendation titled 'Made with AI', or an answer for another video are no label", async () => {
+  for (const data of [watchData("abc", "Auto-dubbed"), watchData("abc"), watchData("xyz", "Made with AI")]) {
+    const p = await youtubePage("abc", { abc: data });
+    assert.equal(p.badge().textContent, "AI ▶");
+    p.w.close();
+  }
+  // The title badge alone is enough.
+  const p = await youtubePage("abc", { abc: watchData("abc", null, "AI: Content was made with AI") });
+  assert.equal(p.badge().textContent, "AI 90%M");
+  p.w.close();
+});
+
 test("YouTube: 'Mit KI erstellt' gives an M badge; auto-dubbing, a stale description or a new video do not", async () => {
   const dom = new JSDOM(`<body><ytd-watch-flexy video-id="abc"><div id="desc"></div><video></video></ytd-watch-flexy></body>`,
     { url: "https://www.youtube.com/watch?v=abc", runScripts: "dangerously", pretendToBeVisual: true });
@@ -28,6 +96,7 @@ test("YouTube: 'Mit KI erstellt' gives an M badge; auto-dubbing, a stale descrip
       onChanged: { addListener() {} } },
     runtime: { getManifest: () => ({ version: "t" }), sendMessage: async () => null, onMessage: { addListener() {} } }
   };
+  w.fetch = async () => { throw new Error("offline"); }; // page data unavailable: the visible page is the fallback
   w.console.info = () => {};
   for (const f of ["defaults.js", "content.js"]) {
     const sc = doc.createElement("script");

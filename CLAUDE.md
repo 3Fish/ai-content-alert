@@ -111,7 +111,14 @@ Not yet covered by committed tests (approach that worked earlier):
   and `ytd-watch-flexy` has `video-id` (Dirk's check). Confirmed by Dirk in Firefox (v0.12.7): `AI 90% M` on the labelled video; after switching videos the badge resets (`AI …`, then a new frame check). Untested: Shorts.
   Also fixed: YouTube swaps videos in place (same `<video>`), the badge kept the previous video's result; now redone on each new address.
 - YouTube Data API: `status.containsSyntheticMedia` exists (added 2024-10-30) but per the docs is "echoed in write responses,
-  not returned by `videos.list`" — no official read access to YouTube's AI label (checked Dec 2026). The page label is the only source.
+  not returned by `videos.list`" — no official read access to YouTube's AI label (checked Dec 2026).
+- v0.12.9 (Dirk's choice "Englische Daten laden"): content.js asks `youtubei/v1/next` (the page's own internal endpoint, not
+  documented) via `content.fetch`, `credentials: "omit"` (no consent wall, no change to the user's language), `hl: "en"`, client
+  version from `ytcfg` (fallback constant). English data for zJNCkxpwsuY: `howThisWasMadeSectionViewModel.bodyHeader` "Made with AI"
+  (body "Sounds or visuals were altered or fully generated"), title badge accessibility "AI: Content was made with AI"; an auto-dubbed
+  video has the same section with bodyHeader "Auto-dubbed" and no badge. Only description panels and title badges are searched;
+  answers for another video id are rejected. The visible-page check (de/en) stays as fallback. PRIVACY.md item 2 describes the request.
+  Untested in Firefox: whether YouTube accepts the request from the content script.
 - Extend `tests/` to the model code (real ONNX inference) and the content script.
 
 ## Releasing to AMO

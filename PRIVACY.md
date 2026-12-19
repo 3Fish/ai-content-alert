@@ -13,12 +13,16 @@ The author runs **no server** for this add-on and **receives no data** from it: 
   unencrypted in your Firefox profile, like all add-on settings.
 
 ## Network connections the add-on makes
-1. **Downloading page images and video headers.** To analyse an image (or the first 2 MB of a video file) the add-on downloads it
-   from the same address the page uses, with your cookies, as the page itself does. Nothing is sent anywhere else.
-2. **Model downloads from Hugging Face** (`huggingface.co` and its file storage). On first use and once a day for update checks,
+1. **Downloading page images and video metadata.** To analyse an image the add-on downloads it from the same address the page
+   uses, with your cookies, as the page itself does. For a video file it downloads only the parts that can hold Content
+   Credentials (the file's metadata boxes, via partial downloads), or a manifest the server links to. Nothing is sent anywhere else.
+2. **YouTube's own AI label.** On a YouTube video page the add-on asks YouTube, as the YouTube page itself does, for that
+   video's details in English (`www.youtube.com/youtubei/v1/next`, with the video ID, without your cookies), to read whether
+   YouTube labels the video "Made with AI". This request goes only to YouTube, which already knows which video you are watching.
+3. **Model downloads from Hugging Face** (`huggingface.co` and its file storage). On first use and once a day for update checks,
    the add-on downloads model files. These requests contain **no page content and no browsing data**; as with any download,
    Hugging Face sees your IP address and the model being downloaded. You can turn off the daily update check in the options.
-3. **Remote detectors — only if you set one up.** You can add your own detection server in the options. Nothing is sent to it until
+4. **Remote detectors — only if you set one up.** You can add your own detection server in the options. Nothing is sent to it until
    **you allow it in Firefox's own permission prompt**:
    - *Website content*: the text, image, or a screenshot of the visible video frame that is being checked is sent to the address you entered.
    - *Browsing activity*: only for detectors whose request contains `{{image_url}}`, the image's web address is sent as well.
