@@ -36,15 +36,18 @@ test("YouTube: 'Mit KI erstellt' gives an M badge; auto-dubbing, a stale descrip
   }
   await tick(); await tick();
   const badge = () => doc.querySelector("#aiscan-layer aiscan-badge");
-  const item = title => {
+  // As YouTube renders it (Dec 2026): title "Wie wurde dieser Inhalt erstellt?", the label as trailing text with a chevron icon.
+  const item = label => {
     const el = doc.createElement("yt-list-item-view-model");
-    el.innerHTML = `<div class="ytListItemViewModelTitleWrapper"><span class="ytAttributedStringHost ytListItemViewModelTitle">${title}</span></div>`;
+    el.innerHTML = `<div class="ytListItemViewModelTitleWrapper"><span class="ytAttributedStringHost ytListItemViewModelTitle">Wie wurde dieser Inhalt erstellt?</span></div>` +
+      `<span class="ytAttributedStringHost">${label}<span><img alt=""></span></span>`;
     doc.getElementById("desc").append(el);
     return el;
   };
   assert.equal(badge().textContent, "AI ▶", "no frame yet: play prompt");
 
   item("Auto-dubbed");
+  item("Song: Made with AI and love");
   await later(4000);
   assert.equal(badge().textContent, "AI ▶", "auto-dubbing is not an AI label for the video");
 

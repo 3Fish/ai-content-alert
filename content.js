@@ -350,7 +350,7 @@
   /* ---------- YouTube's own AI label ---------- */
   // YouTube marks disclosed videos in the description under "How this content was made".
   // The same section also holds other notes (auto-dubbing, "Captured with a camera"), and its
-  // help link is shared by all of them, so only the visible title tells them apart. Titles seen:
+  // help link is shared by all of them, so only the label text tells them apart. Seen:
   // "Mit KI erstellt" (German UI, Dec 2026), "Made with AI" (YouTube help). Other UI languages are not recognised.
   const IS_YOUTUBE = /(^|\.)youtube\.com$/i.test(location.hostname);
   const YT_AI_LABELS = new Set(["mit ki erstellt", "made with ai", "altered or synthetic content"]);
@@ -362,14 +362,19 @@
     if (!id || !flexy) return null;
     const shown = flexy.getAttribute("video-id");
     if (shown && shown !== id) return null; // description still from the previous video
-    for (const t of flexy.querySelectorAll("yt-list-item-view-model [class*='Title']")) {
-      if (t.children.length) continue;
-      const text = t.textContent.trim();
-      if (YT_AI_LABELS.has(text.toLowerCase()))
+    // The label is the item's trailing label ("Wie wurde dieser Inhalt erstellt?" … "Mit KI erstellt ⌄"), with an
+    // icon element next to its text, so compare single text nodes, not element texts. The whole text must match,
+    // so a song or chapter that merely mentions AI does not count.
+    for (const item of flexy.querySelectorAll("yt-list-item-view-model")) {
+      const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const text = n.nodeValue.replace(/\s+/g, " ").trim();
+        if (text.length > 40 || !YT_AI_LABELS.has(text.toLowerCase())) continue;
         return { score: 90, source: "meta", label: "site",
           detail: `YouTube shows the label “${text}” on this video: the creator disclosed AI use, YouTube added the label, ` +
             "or the video's Content Credentials say it was made with AI. It covers fully generated and meaningfully altered content.\n" +
             "This is YouTube's label, not a check by this add-on. Videos without it can still be made with AI." };
+      }
     }
     return null;
   }
