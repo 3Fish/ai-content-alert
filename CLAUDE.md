@@ -98,7 +98,7 @@ Not yet covered by committed tests (approach that worked earlier):
   (AMO only predefines GPL-3.0-only). If sync comes back, it needs `browsingActivity`/`websiteContent` consent too.
 - Possible next features discussed: right-click "check this text with a remote detector";
   a grey raw score on `?` badges (Dirk did not ask for it; off by default if added).
-- v0.12.5: unreadable images (other URL schemes, SVG, > 8 MB) give `AI –`, not `AI ?` (was a core-rule bug). `blob:` reading untested in real Firefox.
+- v0.12.5: unreadable images (other URL schemes, SVG, > 8 MB) give `AI –`, not `AI ?` (was a core-rule bug). `blob:` reading confirmed by Dirk in Firefox on ChatGPT (fetch path: C2PA label read, `AI 99% M`); canvas fallback untested.
 - Extend `tests/` to the model code (real ONNX inference) and the content script.
 
 ## Releasing to AMO
