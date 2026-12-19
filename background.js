@@ -309,23 +309,40 @@ function heuristic(text) {
 /* ---------- analysers ---------- */
 async function analyzeImage(url, tabId) {
   if (!/^(https?|data):/i.test(url))
-    return { score: null, source: "none", detail: "Unsupported URL (" + url.slice(0, 20) + "…)." };
+    return { score: null, source: "none", unchecked: true,
+      detail: "Not checked: the add-on cannot read images from this kind of address (" + url.slice(0, 20) + "…)." };
   if (/\.svg(\?|#|$)/i.test(url))
-    return { score: null, source: "none", detail: "Vector graphic — skipped." };
-  const tag = await imageTag();
+    return { score: null, source: "none", unchecked: true, detail: "Not checked: vector graphic." };
   // Local-only index URL -> content hash, so revisits skip download and analysis.
   const urlKey = "u:" + await sha256Hex(url);
   const known = await cacheGet(urlKey);
   if (known && known.h) {
-    const hit = await cacheGet("i:" + tag + ":" + known.h);
+    const hit = await cacheGet("i:" + await imageTag() + ":" + known.h);
     if (hit) return hit;
   }
   let dl;
   try { dl = await net(() => fetchBytes(url, MAX_IMAGE_BYTES)); }
   catch (e) { return { score: null, source: "error", transient: true, detail: "Download failed: " + e.message }; }
+  return analyzeImageData(dl, url, tabId, urlKey);
+}
+
+/** Images the page holds under a blob: address: the content script reads the bytes and sends them.
+ *  There is no web address, so a remote detector that needs one cannot check them. */
+async function analyzeImageBytes(bytes, type, tabId) {
+  // toString, not instanceof: the buffer may come from another realm.
+  const isBuf = Object.prototype.toString.call(bytes) === "[object ArrayBuffer]";
+  if (!isBuf && !ArrayBuffer.isView(bytes))
+    return { score: null, source: "none", unchecked: true, detail: "Not checked: the page did not let the add-on read this image." };
+  const u8 = isBuf ? new Uint8Array(bytes) : new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (u8.length > MAX_IMAGE_BYTES)
+    return { score: null, source: "none", unchecked: true, detail: "Not checked: image is larger than 8 MB." };
+  return analyzeImageData({ bytes: u8, truncated: false, type: String(type || "") }, null, tabId, null);
+}
+
+async function analyzeImageData(dl, url, tabId, urlKey) {
   const hash = await fingerprint(dl.bytes);
-  const key = "i:" + tag + ":" + hash;
-  if (!dl.truncated) await cachePut(urlKey, { h: hash });
+  const key = "i:" + await imageTag() + ":" + hash;
+  if (urlKey && !dl.truncated) await cachePut(urlKey, { h: hash });
   const hit = await cacheGet(key);
   if (hit) return hit;
 
@@ -353,7 +370,7 @@ async function imageDetector(blob, url, tabId, what) {
       return { score: null, source: "none", unchecked: true,
         detail: `Not checked: remote detector "${remote.name || remote.id}" needs a web address, and ${what} has none.` };
     if (needs.bytes && !blob)
-      return { score: null, source: "none", unchecked: true, detail: "Image is larger than 8 MB — skipped." };
+      return { score: null, source: "none", unchecked: true, detail: "Not checked: image is larger than 8 MB." };
     const r = await runRemote(remote, { blob, imageUrl: sendable ? url : undefined }, tabId);
     if (!r.transient || !settings.localImageModel || !blob) return r;
     // Remote failed or out of budget: use the on-device model, but don't cache that under the remote tag.
@@ -362,7 +379,7 @@ async function imageDetector(blob, url, tabId, what) {
     return r;
   }
   if (settings.localImageModel) {
-    if (!blob) return { score: null, source: "none", detail: "Image is larger than 8 MB — skipped." };
+    if (!blob) return { score: null, source: "none", unchecked: true, detail: "Not checked: image is larger than 8 MB." };
     return localImageScore(blob, what);
   }
   return null;
@@ -375,7 +392,7 @@ async function videoMeta(url) {
     if (m.score != null) return m;
     return { score: null, source: "none", detail: "No AI metadata in the first 2 MB of the video file." + (m.note ? "\n" + m.note : "") };
   } catch (e) {
-    return { score: null, source: "none", detail: "Could not read video file (" + e.message + ")." };
+    return { score: null, source: "none", unchecked: true, detail: "Could not read video file (" + e.message + ")." };
   }
 }
 
@@ -457,6 +474,7 @@ browser.runtime.onMessage.addListener((msg, sender) => {
     switch (msg.type) {
       case "getSettings": return settings;
       case "analyzeImage": return once("img:" + msg.url, () => analyzeImage(msg.url, tabId));
+      case "analyzeImageBytes": return once("imgb:" + msg.url, () => analyzeImageBytes(msg.bytes, msg.mime, tabId));
       case "analyzeText": return once("txt:" + msg.text, () => cachedText(msg.text, tabId));
       case "videoMeta": return once("vm:" + msg.url, async () => {
         const key = "v:" + await sha256Hex(msg.url);

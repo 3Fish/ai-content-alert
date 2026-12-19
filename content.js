@@ -301,13 +301,47 @@
         render(b, res);
       } else if (info.kind === "image") {
         S.stats.image++;
-        render(b, await send({ type: "analyzeImage", url: el.currentSrc || el.src }));
+        render(b, await analyzeImg(el));
       } else if (info.kind === "video") {
         S.stats.video++;
         await analyzeVideo(el, b);
       }
     } catch (e) {
       render(b, { score: null, source: "error", detail: String(e && e.message || e) });
+    }
+  }
+
+  const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+
+  /** blob: images (e.g. from AI chat apps) exist only inside the page, so the background cannot
+   *  download them: read the bytes here and send them. */
+  async function analyzeImg(img) {
+    const url = img.currentSrc || img.src;
+    if (!/^blob:/i.test(url)) return send({ type: "analyzeImage", url });
+    let data = null;
+    try {
+      const blob = await (await fetch(url)).blob();
+      if (blob.size > MAX_IMAGE_BYTES)
+        return { score: null, source: "none", unchecked: true, detail: "Not checked: image is larger than 8 MB." };
+      data = { bytes: await blob.arrayBuffer(), mime: blob.type };
+    } catch (e) {
+      data = await canvasBytes(img); // the original file is not readable: use the decoded pixels
+    }
+    if (!data) return { score: null, source: "none", unchecked: true,
+      detail: "Not checked: the page did not let the add-on read this image (blob: address)." };
+    return send({ type: "analyzeImageBytes", url, bytes: data.bytes, mime: data.mime });
+  }
+
+  async function canvasBytes(img) {
+    try {
+      const c = document.createElement("canvas");
+      c.width = img.naturalWidth; c.height = img.naturalHeight;
+      c.getContext("2d").drawImage(img, 0, 0);
+      const blob = await new Promise(res => c.toBlob(res, "image/png"));
+      if (!blob || blob.size > MAX_IMAGE_BYTES) return null;
+      return { bytes: await blob.arrayBuffer(), mime: "image/png" };
+    } catch (e) {
+      return null;
     }
   }
 

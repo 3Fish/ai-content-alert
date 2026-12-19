@@ -232,3 +232,34 @@ test("options 'Test' message", async () => {
   assert.match(r.error, /http/);
   consent = ["websiteContent", "browsingActivity"];
 });
+
+test("images the add-on cannot read get 'not checked' (AI –), never 'no evidence' (AI ?)", async () => {
+  for (const url of ["blob:https://chatgpt.com/abc", "https://ex.org/logo.svg"]) {
+    const r = await send({ type: "analyzeImage", url });
+    assert.equal(r.score, null);
+    assert.equal(r.unchecked, true, url);
+  }
+  const r = await send({ type: "analyzeImageBytes", url: "blob:x", bytes: "not bytes" });
+  assert.equal(r.unchecked, true);
+});
+
+test("blob: images: bytes from the page are checked and cached", async () => {
+  vm.runInContext("settings.localImageModel = true; __saved = settings.remoteDetectors; settings.remoteDetectors = []", ctx);
+  try {
+    const bytes = new Uint8Array([255, 216, 255, 1, 2, 3, 4]).buffer;
+    let r = await send({ type: "analyzeImageBytes", url: "blob:https://chatgpt.com/1", bytes, mime: "image/png" });
+    assert.equal(r.source, "local");
+    assert.equal(r.score, 12);
+    r = await send({ type: "analyzeImageBytes", url: "blob:https://chatgpt.com/2", bytes: new Uint8Array([255, 216, 255, 1, 2, 3, 4]) });
+    assert.equal(r.score, 12);
+    // A C2PA label in the file wins over the model.
+    const c2pa = new TextEncoder().encode("xx http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia xx");
+    r = await send({ type: "analyzeImageBytes", url: "blob:https://chatgpt.com/3", bytes: c2pa.buffer });
+    assert.equal(r.source, "meta");
+    // Too large: not checked.
+    r = await send({ type: "analyzeImageBytes", url: "blob:https://chatgpt.com/4", bytes: new ArrayBuffer(8 * 1024 * 1024 + 1) });
+    assert.equal(r.unchecked, true);
+  } finally {
+    vm.runInContext("settings.remoteDetectors = __saved", ctx);
+  }
+});

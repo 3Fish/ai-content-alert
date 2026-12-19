@@ -57,7 +57,7 @@ Rules:
   "Website content" is always needed; "browsing activity" only for detectors that send `{{image_url}}`. Without consent the detector is skipped
   and the on-device check is used. The manifest declares `required: ["none"]`, `optional: ["websiteContent", "browsingActivity"]`.
 - Requests are sent without cookies. Plain `http://` is only accepted for localhost and the local network.
-- Detectors that only take `{{image_url}}` cannot check video frames (a frame has no address) and report `AI –` for them.
+- Detectors that only take `{{image_url}}` cannot check video frames or `blob:` images (they have no web address) and report `AI –` for them.
 - Results are cached under a tag derived from the request and answer settings (not from the headers, so a new token keeps the cache).
 
 ## Models: download and updates
