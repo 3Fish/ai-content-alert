@@ -38,7 +38,7 @@ This is the product's most important rule. Every change must keep it.
 | `options.*` / `popup.*` | Simple settings auto-save on change and follow external changes (fixes "Save" overwriting popup changes). Text model list and remote detector list need "Save" (validated); remote detectors have a "Test" button. Popup shows the version and the "findings only" state the open tab actually uses. |
 | `tools/german-model/` | Conversion script + model card for the German ONNX model (the 142 MB file is on Hugging Face, too big for git). |
 | `PRIVACY.md` | Privacy policy (draft, Dirk responsible). Stays in the repo because the AMO listing links to its public URL. |
-| `.github/workflows/release-amo.yml` | Release to AMO on a pushed tag `vX.Y.Z` (see "Releasing to AMO"). Added by Dirk. |
+| `.github/workflows/release-amo.yml` | Release to AMO, started by hand on `main` (creates the tag) or by a pushed tag `vX.Y.Z` (see "Releasing to AMO"). Added by Dirk. |
 | `.github/workflows/youtube-label-check.yml` | Weekly (Mon 05:23 UTC) + manual: `npm run test:live` against YouTube (labelled video zJNCkxpwsuY, auto-dubbed -zM0ZJzOhQg, plain dQw4w9WgXcQ); a failed scheduled run opens or comments on the issue "YouTube AI label check failed". Added at Dirk's request (v0.12.10). Not tested in Actions yet. |
 | `tools/image-eval/` | Benchmark for image models (not packaged): Commons test set (`set.json`: 350 real pre-2022 images in 7 kinds, 471 AI images by generator), models pinned by revision + SHA-256 (`models.json`), ONNX Runtime Web WASM in Node, variants web / video frame / thumbnail, report with Wilson intervals. `parity.mjs` compares the add-on's canvas preprocessing (in Chromium) with the tool's sharp preprocessing. See its README. |
 | `tools/build-tokenizers/` | Reproducible build of `lib/tokenizers.min.js` (pinned versions, `npm run verify` compares byte for byte). Needed for AMO source review. |
@@ -127,12 +127,18 @@ Not yet covered by committed tests (approach that worked earlier):
 - Extend `tests/` to the model code (real ONNX inference) and the content script.
 
 ## Releasing to AMO
-Automated by `.github/workflows/release-amo.yml`; only a pushed tag starts it (pushes to `main` do not).
+Automated by `.github/workflows/release-amo.yml` (Dirk's file; changed at his request in Dec 2026: start by hand, the workflow sets the tag).
 1. Bump `version` in `manifest.json`, merge to `main`.
-2. `git tag vX.Y.Z && git push origin vX.Y.Z` — the tag must equal the manifest version, or the job stops.
+2. Actions → "Release to AMO" → "Run workflow" on `main` (optional input: release title). The job stops if tag `vX.Y.Z`
+   already exists. Alternatively push a tag `vX.Y.Z` yourself (must equal the manifest version).
 3. The job runs: tests (`tests/`), `npm run verify` in `tools/build-tokenizers`, web-ext lint, a source zip via `git archive`,
-   `web-ext@10.10.0 sign --channel listed --approval-timeout 0 --upload-source-code <zip>`, then a GitHub release
-   with the unsigned package and the source zip.
+   `web-ext@10.10.0 sign --channel listed --approval-timeout 0 --upload-source-code <zip>`, and only after a successful
+   submission creates the tag (on the checked commit) and the GitHub release with the unsigned package and the source zip.
+   An existing release for the tag is kept; only the files are uploaded (`gh release upload --clobber`).
+- v0.12.10 (Dec 2026): Dirk created tag + release by hand; AMO submission succeeded (AMO version 6890846), the old last step
+  failed on "release already exists", so that release has no files. Never re-run a release job after a successful submission.
+- Tags created by the workflow with `GITHUB_TOKEN` do not trigger the workflow again (GitHub rule), so there is no second run.
+- Claude cannot push tags from its cloud session (proxy 403); Dirk starts releases.
 - Secrets (repo settings, set by Dirk): `AMO_JWT_ISSUER`, `AMO_JWT_SECRET` (AMO API key page). Never put them in files.
 - "Listed" means submitted, not live: the minified `ort/` and `lib/tokenizers.min.js` mean every version goes to manual
   review; AMO publishes it when approved. Nothing waits for that (`--approval-timeout 0`), so no signed `.xpi` is downloaded.

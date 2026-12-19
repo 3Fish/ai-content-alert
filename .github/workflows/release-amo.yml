@@ -1,5 +1,11 @@
 # .github/workflows/release-amo.yml
-# Publishes a new listed version on addons.mozilla.org when a tag "vX.Y.Z" is pushed.
+# Publishes a new listed version on addons.mozilla.org.
+# Two ways to start it:
+#  - Actions → "Release to AMO" → "Run workflow" on main (usual): takes the version from manifest.json, checks that
+#    tag vX.Y.Z does not exist yet, runs all checks, submits to AMO, and only then creates the tag and the GitHub release.
+#  - Pushing a tag "vX.Y.Z" yourself: same checks and submission; the tag must equal the manifest version.
+# A release that already exists for the tag (e.g. made by hand) is kept; only the files are added.
+# Tags created here with GITHUB_TOKEN do not start this workflow again (GitHub does not trigger runs from them).
 # Needs repository secrets AMO_JWT_ISSUER and AMO_JWT_SECRET
 # (https://addons.mozilla.org/developers/addon/api/key/).
 name: Release to AMO
@@ -7,9 +13,15 @@ name: Release to AMO
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      title:
+        description: "Release title (optional; default: vX.Y.Z). Edit the release text on GitHub afterwards."
+        required: false
+        default: ""
 
 permissions:
-  contents: write   # to create the GitHub release
+  contents: write   # to create the tag and the GitHub release
 
 concurrency:
   group: amo-release
@@ -25,10 +37,24 @@ jobs:
         with:
           node-version: 22
 
-      - name: Tag must match manifest version
+      - name: Version and tag
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           V=$(node -p "require('./manifest.json').version")
-          [ "v$V" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME != manifest $V"; exit 1; }
+          TAG="v$V"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            [ "$GITHUB_REF" = "refs/heads/main" ] || { echo "::error::Start the release from main, not $GITHUB_REF_NAME."; exit 1; }
+            if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+              echo "::error::Tag $TAG exists already. AMO accepts each version only once: raise \"version\" in manifest.json on main first."
+              exit 1
+            fi
+          else
+            [ "$TAG" = "$GITHUB_REF_NAME" ] || { echo "::error::Tag $GITHUB_REF_NAME != manifest $V"; exit 1; }
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Releasing $TAG from $(git rev-parse --short HEAD)"
 
       - name: Tests
         working-directory: tests
@@ -46,7 +72,7 @@ jobs:
       - name: Source archive for AMO review (minified ort/ and lib/ need it)
         run: |
           mkdir -p web-ext-artifacts
-          git archive --format=zip -o "web-ext-artifacts/source-$GITHUB_REF_NAME.zip" HEAD
+          git archive --format=zip -o "web-ext-artifacts/source-${{ steps.version.outputs.tag }}.zip" HEAD
 
       - name: Submit to AMO (listed)
         env:
@@ -56,13 +82,20 @@ jobs:
           npx --yes web-ext@10.10.0 sign
           --channel listed
           --approval-timeout 0
-          --upload-source-code "web-ext-artifacts/source-$GITHUB_REF_NAME.zip"
+          --upload-source-code "web-ext-artifacts/source-${{ steps.version.outputs.tag }}.zip"
           --ignore-files "tools/**" "tests/**" "web-ext-artifacts/**" "CLAUDE.md" ".github/**"
 
-      - name: Unsigned package + source on the GitHub release
+      - name: Tag, GitHub release, unsigned package + source
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          TITLE: ${{ inputs.title }}
         run: |
           npx --yes web-ext@10.10.0 build --overwrite-dest \
             --ignore-files "tools/**" "tests/**" "web-ext-artifacts/**" "CLAUDE.md" ".github/**"
-          gh release create "$GITHUB_REF_NAME" --generate-notes web-ext-artifacts/*.zip
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" --clobber web-ext-artifacts/*.zip
+          else
+            # Creates the tag on the commit that was checked and submitted, if it does not exist yet.
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "${TITLE:-$TAG}" --generate-notes web-ext-artifacts/*.zip
+          fi
