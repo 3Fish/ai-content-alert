@@ -108,7 +108,7 @@ Not yet covered by committed tests (approach that worked earlier):
   badge (`label` "KI", accessibility "KI-Hinweis: Inhalt wurde mit KI erstellt"); `ytInitialData` is stale after in-page navigation. The same section holds "Auto-dubbed" and "Captured with a camera"; the help link
   (support answer 15447836) is shared by all, so only the title distinguishes them; titles are localised (only en/de known).
   "AI-generated video summary" / answer 14089423 is YouTube's own summary, not a label. The item exists with the description collapsed
-  and `ytd-watch-flexy` has `video-id` (Dirk's check). Untested: Shorts.
+  and `ytd-watch-flexy` has `video-id` (Dirk's check). Confirmed by Dirk in Firefox (v0.12.7): `AI 90% M` on the labelled video; after switching videos the badge resets (`AI …`, then a new frame check). Untested: Shorts.
   Also fixed: YouTube swaps videos in place (same `<video>`), the badge kept the previous video's result; now redone on each new address.
 - Extend `tests/` to the model code (real ONNX inference) and the content script.
 
