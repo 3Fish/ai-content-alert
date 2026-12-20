@@ -1,0 +1,15 @@
+{
+  "name": "text-eval",
+  "private": true,
+  "type": "module",
+  "description": "Measures the add-on's on-device German text model with and without joinLines (not part of the add-on).",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "fetch": "sh fetch.sh",
+    "score": "node --no-warnings score.mjs",
+    "report": "node report.mjs"
+  },
+  "dependencies": {
+    "onnxruntime-web": "1.31.1"
+  }
+}

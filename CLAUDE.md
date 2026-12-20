@@ -42,6 +42,7 @@ This is the product's most important rule. Every change must keep it.
 | `.github/workflows/release-amo.yml` | Release to AMO, started by hand on `main` (creates the tag) or by a pushed tag `vX.Y.Z` (see "Releasing to AMO"). Added by Dirk. |
 | `.github/workflows/youtube-label-check.yml` | Weekly (Mon 05:23 UTC) + manual: `npm run test:live` against YouTube (labelled video zJNCkxpwsuY, auto-dubbed -zM0ZJzOhQg, plain dQw4w9WgXcQ); a failed scheduled run opens or comments on the issue "YouTube AI label check failed". Added at Dirk's request (v0.12.10). Not tested in Actions yet. |
 | `tools/image-eval/` | Benchmark for image models (not packaged): Commons test set (`set.json`: 350 real pre-2022 images in 7 kinds, 471 AI images by generator), models pinned by revision + SHA-256 (`models.json`), ONNX Runtime Web WASM in Node, variants web / video frame / thumbnail, report with Wilson intervals. `parity.mjs` compares the add-on's canvas preprocessing (in Chromium) with the tool's sharp preprocessing. See its README. |
+| `tools/text-eval/` | Measurement of the on-device text models (not packaged): pinned public data + Claude-written German texts, the add-on's own textmodel.js in Node with ORT WASM, `joinLines` on/off. See its README. |
 | `tools/build-tokenizers/` | Reproducible build of `lib/tokenizers.min.js` (pinned versions, `npm run verify` compares byte for byte). Needed for AMO source review. |
 
 ## Models (defaults)
@@ -53,10 +54,19 @@ This is the product's most important rule. Every change must keep it.
 
 ## Measured results (keep these honest; re-measure before changing claims)
 - Old style heuristic: AUC 0.52 (chance). Off by default.
-- English, Fakespot, WASM, threshold 80: human 1/65 flagged, ChatGPT-2022 59/59 caught, Claude 0/9 caught.
-- German, mmBERT int8, WASM, threshold 80: human news 1/60 flagged, current models 4/13 caught, Claude 0/8.
-  **Unclear whether the AI test texts contained line breaks** (10kGNAD articles have none, likely). If they did, the 4/13 may drop with `joinLines`. Re-measure with joined lines.
-  Up to v0.12.2 the add-on fed the German model line breaks (paragraph breaks kept, short paragraphs joined with `\n\n`), so real-use false positives were likely much higher than measured.
+- Old (before Dec 2026, too optimistic): English Fakespot human 1/65 flagged (HC3 + chat), ChatGPT-2022 59/59, Claude 0/9;
+  German human news 1/60, current models 4/13, Claude 0/8.
+- **Re-measured 2026-12-20** (`tools/text-eval`, add-on code + ORT WASM in Node, threshold 80; see its README for data and limits):
+  - German mmBERT, `joinLines` on (default): human news 1/100, human Wikipedia (2023 dump) single paragraphs 11/100, short
+    paragraphs joined like content.js 7/150; ChatGPT-5/DeepSeek answers (public set, provenance unverifiable) 3/100; Claude
+    German texts 1/14. With `joinLines` off: 150/150 human Wikipedia texts with breaks flagged → `joinLines` must stay on.
+    **The German model flags human encyclopedic text at least as often as AI text: a German `L` flag is no evidence.**
+    At 98: Wikipedia 7 % / 1 %, AI 2 %, Claude 0–1/14 — a higher threshold does not fix it.
+  - English Fakespot (TextSight control set: pre-2022 human Wikipedia 155, non-native academic papers 183, literature 306;
+    56 AI texts from 2026, genre-matched): human Wikipedia 32 % flagged (19 % with paragraph breaks), papers 21 % (16 %),
+    literature 6 % (3 %); GPT-4.1 / gpt-oss / Claude Haiku 4.5 all caught, Claude Opus 5 6/12, Qwen 3.8 7/8 (3/8 with breaks).
+    No line-break bias (breaks lower scores slightly) → `joinLines` stays off for English.
+  - Not decided yet (Dirk): what to do about the false positives (disable German model by default? raise thresholds? genre warning?).
 - Rejected: GPTTrace-150M (15/48 short human texts flagged; flags any German text; 0/5 long Claude texts), XLM-R "multilingual" (58/60 human flagged), tmr, e5-small-lora, ModernBERT-ai-detector.
 - Image models (`tools/image-eval`, Commons set: 350 real pre-2022 images in 7 kinds, 278 AI images uploaded 2025+,
   193 from 2022–24; scored by Dirk, Dec 2026; `results/report.md`). Web-size image, real flagged / ai-current caught:
@@ -87,7 +97,7 @@ Not yet covered by committed tests (approach that worked earlier):
 - **Never tested in a real Firefox by Claude.** Dirk tests manually. Ask him for screenshots and the console line `[AI Content Badges x.y.z] active · findings only: on/off`.
 
 ## Open items
-- German model: re-measure (human + AI texts) with `joinLines`; check whether the English Fakespot model has a similar line-break bias (not measured).
+- Text models: re-measured Dec 2026 (see "Measured results"); decision on the false positives pending (Dirk).
 - v0.12.4 switched the image model to Thermostatic low-quality with threshold 96 (Dirk's decision after the benchmark).
   Needs Dirk's real-Firefox test (first download 44 MB, badges on images and videos). Possible next step: make the
   add-on's resize match the model cards' bicubic resize (measured gap up to 21 points on single images).
