@@ -13,7 +13,7 @@ The letter tells you where the number comes from:
 
 Hover over a badge for the details.
 
-**Findings only:** an option (also in the toolbar popup) shows badges only for scores of at least 70 % (adjustable).
+**Findings only (on by default since v0.13.0):** badges appear only for scores of at least 70 % (adjustable). Switch it off in the toolbar popup or the options to see every badge, including `AI ?` and `AI –`.
 Unclear and unchecked items then get no badge. No badge does not mean "made by a person": most content from current AI models is not detected.
 
 ## Install (temporary, for testing)

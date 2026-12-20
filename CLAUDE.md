@@ -19,7 +19,8 @@ This is the product's most important rule. Every change must keep it.
   and the tooltip gives the raw model score.
 - **No green "human" badge.** Measured: the models give 91–100 % "human" confidence to most text from current models
   (e.g. 9/9 short Claude texts, 7/13 current-model German texts). Dirk asked about this and accepted the reasoning.
-- "Findings only" option: badges only for scores ≥ `findingsMinScore` (default 70).
+- "Findings only" option: badges only for scores ≥ `findingsMinScore` (default 70). **On by default since v0.13.0** (Dirk, Dec 2026):
+  a page full of `AI ?` teaches people to ignore badges. No migration: everyone who never changed the option gets it (settings are read with defaults filled in); anyone who toggled it keeps their choice.
 
 ## Files
 | File | Role |

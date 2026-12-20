@@ -20,7 +20,7 @@ const watchData = (id, header, badge) => ({
     secondaryResults: { secondaryResults: { results: [{ title: "Made with AI" }] } } } }
 });
 
-async function youtubePage(id, data) {
+async function youtubePage(id, data, stored = { findingsOnly: false }) {
   const dom = new JSDOM(`<body><ytd-watch-flexy video-id="${id}"><div id="desc"></div><video></video></ytd-watch-flexy></body>`,
     { url: "https://www.youtube.com/watch?v=" + id, runScripts: "dangerously", pretendToBeVisual: true });
   const w = dom.window, doc = w.document;
@@ -38,7 +38,7 @@ async function youtubePage(id, data) {
     unobserve() {} disconnect() {}
   };
   w.browser = {
-    storage: { local: { get: async d => Object.assign({}, d, { scanText: false, scanImages: false, scanVideos: true }) },
+    storage: { local: { get: async d => Object.assign({}, d, { scanText: false, scanImages: false, scanVideos: true }, stored) },
       onChanged: { addListener() {} } },
     runtime: { getManifest: () => ({ version: "t" }), sendMessage: async () => null, onMessage: { addListener() {} } }
   };
@@ -62,6 +62,13 @@ test("YouTube page data in English: 'Made with AI' gives an M badge in any UI la
   assert.equal(req.body.context.client.hl, "en");
   assert.equal(req.body.videoId, "abc");
   p.w.close();
+});
+
+test("YouTube label is shown with the default 'findings only'; an unlabelled video gets no badge", async () => {
+  const p = await youtubePage("abc", { abc: watchData("abc", "Made with AI") }, {});
+  try { assert.equal(p.badge().textContent, "AI 90%M"); } finally { p.w.close(); }
+  const q = await youtubePage("abc", { abc: watchData("abc", "Auto-dubbed") }, {});
+  try { assert.equal(q.badge(), null); } finally { q.w.close(); }
 });
 
 test("YouTube page data: auto-dubbing, a recommendation titled 'Made with AI', or an answer for another video are no label", async () => {
@@ -92,7 +99,7 @@ test("YouTube: 'Mit KI erstellt' gives an M badge; auto-dubbing, a stale descrip
     unobserve() {} disconnect() {}
   };
   w.browser = {
-    storage: { local: { get: async d => Object.assign({}, d, { scanText: false, scanImages: false, scanVideos: true }) },
+    storage: { local: { get: async d => Object.assign({}, d, { scanText: false, scanImages: false, scanVideos: true, findingsOnly: false }) },
       onChanged: { addListener() {} } },
     runtime: { getManifest: () => ({ version: "t" }), sendMessage: async () => null, onMessage: { addListener() {} } }
   };
