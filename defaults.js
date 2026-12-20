@@ -2,7 +2,7 @@
 var AISCAN_DEFAULTS = {
   enabled: true,
   disabledHosts: [],
-  findingsOnly: false,   // show badges only for AI findings
+  findingsOnly: true,    // show badges only for AI findings (default since v0.13.0: a page full of "AI ?" teaches people to ignore badges)
   findingsMinScore: 70,  // what counts as a finding
   scanText: true,
   scanImages: true,
