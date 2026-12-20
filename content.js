@@ -25,7 +25,7 @@
     "minBlockChars", "minImageSize", "findingsOnly", "findingsMinScore"];
 
   function removeForeignBadges(root) {
-    (root || document).querySelectorAll(BADGE_TAG + ", #aiscan-layer").forEach(el => {
+    (root || document).querySelectorAll(BADGE_TAG + ", #aiscan-layer, aiscan-card").forEach(el => {
       if (el.dataset.inst !== INSTANCE) el.remove();
     });
   }
@@ -235,13 +235,18 @@
     if (b.__pinned) return; // a site's own AI label is not replaced by a later frame check
     res = res || { score: null, source: "error", detail: "No response" };
     if (isFinding(res)) S.stats.flagged++;
+    if (res.score == null) S.stats.unknown++;
     if (S.settings.findingsOnly && !isFinding(res)) { b.__hide && b.__hide(); }
     else if (b.__show) b.__show();
+    fillBadge(b, res);
+  }
+
+  /** Badge text, colour and tooltip for a result (page badges and the result card). */
+  function fillBadge(b, res) {
     b.textContent = "";
     if (res.score == null) {
       b.dataset.level = res.source === "error" ? "error" : res.unchecked ? "unchecked" : "unknown";
       b.append(res.unchecked ? "AI –" : "AI ?");
-      S.stats.unknown++;
     } else {
       const s = res.score;
       b.dataset.level = s >= 70 ? "high" : s >= 35 ? "mid" : "low";
@@ -484,8 +489,146 @@
     }
   }
 
+  /* ---------- result card (right-click checks) ---------- */
+  // In a shadow root, so the page's styles cannot change it. Badge colours repeat content.css.
+  const CARD_CSS = `
+    :host { all: initial; position: fixed !important; z-index: 2147483647 !important; }
+    .card { box-sizing: border-box; width: min(380px, calc(100vw - 16px)); max-height: min(60vh, 420px); overflow: auto;
+      font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1f1f1f; background: #fff;
+      border: 1px solid #c8c8c8; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.25); padding: 10px 12px; }
+    header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-weight: 600; }
+    header .what { flex: 1; }
+    button.close { all: initial; cursor: pointer; font: 18px/1 system-ui, sans-serif; color: #555; padding: 0 4px; }
+    button.close:focus-visible { outline: 2px solid #1a73e8; }
+    .headline { font-weight: 600; margin: 4px 0; }
+    .detail { white-space: pre-wrap; color: #333; }
+    aiscan-badge { display: inline-flex; align-items: center; gap: 3px; font: 600 11px/16px system-ui, sans-serif;
+      padding: 0 6px; height: 18px; border-radius: 9px; color: #fff; background: #455a64; white-space: nowrap; }
+    aiscan-badge small { font: 700 9px/1 system-ui, sans-serif; opacity: .75; }
+    aiscan-badge[data-level="mid"] { background: #f2a900; color: #1a1a1a; }
+    aiscan-badge[data-level="high"] { background: #c62828; }
+    aiscan-badge[data-level="low"] { background: #2e7d32; }
+    aiscan-badge[data-level="unknown"] { background: #616161; }
+    aiscan-badge[data-level="unchecked"] { background: rgba(97,97,97,.55); }
+    aiscan-badge[data-level="error"] { background: #6d4c41; }
+    @media (prefers-color-scheme: dark) {
+      .card { color: #eee; background: #2b2a33; border-color: #555; } .detail { color: #ddd; } button.close { color: #ccc; }
+    }`;
+  let card = null;
+
+  function closeCard() {
+    if (card) card.host.remove();
+    card = null;
+    document.removeEventListener("keydown", onCardKey, true);
+  }
+  function onCardKey(e) { if (e.key === "Escape") closeCard(); }
+
+  /** Shows a card next to rect (or in the top right corner); returns { show(result) }. Replaces an open card. */
+  function openCard(what, rect) {
+    closeCard();
+    const host = document.createElement("aiscan-card");
+    host.dataset.inst = INSTANCE;
+    const root = host.attachShadow({ mode: "open" });
+    const style = document.createElement("style");
+    style.textContent = CARD_CSS;
+    const box = document.createElement("div");
+    box.className = "card";
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-label", "AI check: " + what);
+    const head = document.createElement("header");
+    const b = document.createElement(BADGE_TAG);
+    b.dataset.level = "pending";
+    b.textContent = "AI …";
+    const label = document.createElement("span");
+    label.className = "what";
+    label.textContent = what;
+    const close = document.createElement("button");
+    close.className = "close";
+    close.textContent = "×";
+    close.title = "Close (Esc)";
+    close.addEventListener("click", closeCard);
+    head.append(b, label, close);
+    const line = document.createElement("div");
+    line.className = "headline";
+    line.textContent = "Checking…";
+    const detail = document.createElement("div");
+    detail.className = "detail";
+    box.append(head, line, detail);
+    root.append(style, box);
+    const w = Math.min(380, window.innerWidth - 16);
+    const left = rect ? Math.min(Math.max(8, rect.left), window.innerWidth - w - 8) : window.innerWidth - w - 16;
+    const top = rect && rect.bottom + 8 < window.innerHeight - 120 ? rect.bottom + 8 : 16;
+    host.style.setProperty("left", left + "px", "important");
+    host.style.setProperty("top", Math.max(8, top) + "px", "important");
+    document.documentElement.appendChild(host);
+    document.addEventListener("keydown", onCardKey, true);
+    const c = {
+      host,
+      show(res) {
+        if (card !== c) return; // closed or replaced meanwhile
+        res = res || { score: null, source: "error", detail: "No response" };
+        fillBadge(b, res);
+        b.removeAttribute("title");
+        line.textContent = headline(res);
+        detail.textContent = res.detail || "";
+      }
+    };
+    card = c;
+    return c;
+  }
+
+  /* ---------- right-click checks ---------- */
+  const MANUAL_MIN_CHARS = AISCAN_DEFAULTS.minBlockChars; // shorter selections are not checked at all
+
+  function selectionRect() {
+    try {
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount) {
+        const r = sel.getRangeAt(0).getBoundingClientRect();
+        if (r && (r.width || r.height)) return r;
+      }
+    } catch (e) { /* no layout */ }
+    return null;
+  }
+
+  async function manualCheck(msg) {
+    const fail = e => ({ score: null, source: "error", detail: String(e && e.message || e) });
+    if (msg.what === "text") {
+      // The page's selection keeps paragraph breaks; the menu's copy of it does not.
+      let text = "";
+      try { text = String(window.getSelection() || "").trim(); } catch (e) { /* none */ }
+      if (!text) text = String(msg.text || "").trim();
+      const c = openCard("Selected text", selectionRect());
+      if (text.length < MANUAL_MIN_CHARS)
+        return c.show({ score: null, source: "none", unchecked: true,
+          detail: `Not checked: the selection is too short (${text.length} characters). ` +
+            `Select at least ${MANUAL_MIN_CHARS} characters; the models need more text to say anything.` });
+      const minText = (S && S.settings.minTextChars) || AISCAN_DEFAULTS.minTextChars;
+      let res;
+      try { res = await send({ type: "analyzeText", text }); } catch (e) { res = fail(e); }
+      if (res && text.length < minText)
+        res = { ...res, detail: `This selection is shorter than ${minText} characters. The models were measured on longer ` +
+          "texts, so treat this result as less reliable.\n\n" + (res.detail || "") };
+      return c.show(res);
+    }
+    if (msg.what === "image") {
+      let el = null;
+      try {
+        if (msg.targetElementId != null && browser.menus && browser.menus.getTargetElement)
+          el = browser.menus.getTargetElement(msg.targetElementId);
+      } catch (e) { /* not available */ }
+      if (!el || el.tagName !== "IMG")
+        el = [...document.images].find(i => (i.currentSrc || i.src) === msg.url) || null;
+      const c = openCard("Image", el && el.getBoundingClientRect ? el.getBoundingClientRect() : null);
+      let res;
+      try { res = el ? await analyzeImg(el) : await send({ type: "analyzeImage", url: msg.url || "" }); } catch (e) { res = fail(e); }
+      return c.show(res);
+    }
+  }
+
   /* ---------- wiring ---------- */
   browser.runtime.onMessage.addListener(msg => {
+    if (msg.type === "manualCheck") return manualCheck(msg).then(() => true);
     if (msg.type === "stats") return Promise.resolve(S ? { ...S.stats, version: VERSION, findingsOnly: !!S.settings.findingsOnly } : null);
     if (msg.type === "rescan") { teardown(); init(); return Promise.resolve(true); }
   });

@@ -619,3 +619,22 @@ browser.runtime.onMessage.addListener((msg, sender) => {
     }
   });
 });
+
+/* ---------- right-click checks ---------- */
+// The page's content script reads the selection itself (with its paragraph breaks) and shows the result in a card.
+const CHECK_MENU = { "aiscan-check-text": "text", "aiscan-check-image": "image" };
+if (browser.menus) {
+  browser.menus.removeAll().then(() => {
+    browser.menus.create({ id: "aiscan-check-text", title: "Check selected text for AI", contexts: ["selection"] });
+    browser.menus.create({ id: "aiscan-check-image", title: "Check this image for AI", contexts: ["image"] });
+  });
+  browser.menus.onClicked.addListener((info, tab) => {
+    const what = CHECK_MENU[info.menuItemId];
+    if (!what || !tab) return;
+    const msg = what === "text"
+      ? { type: "manualCheck", what, text: info.selectionText || "" }
+      : { type: "manualCheck", what, url: info.srcUrl || "", targetElementId: info.targetElementId };
+    // No content script on this page (about: pages, the add-on store, PDFs): nothing to show the result in.
+    return browser.tabs.sendMessage(tab.id, msg, { frameId: info.frameId || 0 }).catch(() => {});
+  });
+}

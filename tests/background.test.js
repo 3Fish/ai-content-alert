@@ -47,6 +47,8 @@ function serveVideo(req, res) {
 }
 
 let srv, mode = "ok", calls = 0, store, send, ctx, onMessage;
+const menuItems = [], tabMessages = [];
+let onMenuClick = null;
 let consent = ["websiteContent", "browsingActivity"]; // granted data collection permissions
 const FP_OLD = "a".repeat(32), FP_KEEP = "b".repeat(32), FP_SHARED = "c".repeat(32);
 
@@ -94,7 +96,10 @@ before(async () => {
     },
     runtime: { onMessage: { addListener: f => { onMsg = f; } }, getURL: p => "moz-extension://x/" + p },
     permissions: { contains: async p => (p.data_collection || []).every(x => consent.includes(x)) },
-    tabs: { onUpdated: { addListener() {} }, onRemoved: { addListener() {} } }
+    tabs: { onUpdated: { addListener() {} }, onRemoved: { addListener() {} },
+      sendMessage: async (tabId, msg, opts) => { tabMessages.push({ tabId, msg, opts }); return true; } },
+    menus: { create: o => { menuItems.push(o); }, removeAll: async () => { menuItems.length = 0; },
+      onClicked: { addListener: f => { onMenuClick = f; } } }
   };
   ctx = vm.createContext({
     browser, console, fetch, Headers, FormData, Blob, URL, URLSearchParams, TextEncoder, TextDecoder, AbortController,
@@ -331,4 +336,17 @@ test("video files: Content Credentials are read where the C2PA specification put
   assert.match(r.detail, /define no place for labels in WebM/);
   r = await meta("missing.mp4");
   assert.equal(r.unchecked, true);
+});
+
+test("right-click menu: 'check selected text' and 'check this image' go to the page's content script", async () => {
+  assert.deepEqual(menuItems.map(m => [m.id, m.contexts.join()]),
+    [["aiscan-check-text", "selection"], ["aiscan-check-image", "image"]]);
+  tabMessages.length = 0;
+  await onMenuClick({ menuItemId: "aiscan-check-text", selectionText: "some text", frameId: 0 }, { id: 7 });
+  await onMenuClick({ menuItemId: "aiscan-check-image", srcUrl: "https://ex.org/a.jpg", targetElementId: 42, frameId: 3 }, { id: 7 });
+  await onMenuClick({ menuItemId: "something-else" }, { id: 7 });
+  assert.deepEqual(tabMessages, [
+    { tabId: 7, msg: { type: "manualCheck", what: "text", text: "some text" }, opts: { frameId: 0 } },
+    { tabId: 7, msg: { type: "manualCheck", what: "image", url: "https://ex.org/a.jpg", targetElementId: 42 }, opts: { frameId: 3 } }
+  ]);
 });
