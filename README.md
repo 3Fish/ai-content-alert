@@ -11,7 +11,7 @@ The letter tells you where the number comes from:
 | `H` (dashed, `~`) | Old style heuristic, **off by default** | Measured at chance level (AUC 0.52). Don't use it |
 | `AI ?` | No evidence | Does **not** mean human-made |
 
-Hover over a badge for the details.
+Hover over a badge for the details, or click it (or press Enter on it) for a card that explains the result, what the letter means and what the badge does not say (since v0.16.0).
 
 **Findings only (on by default since v0.13.0):** badges appear only for scores of at least 70 % (adjustable). Switch it off in the toolbar popup or the options to see every badge, including `AI ?` and `AI –`.
 Unclear and unchecked items then get no badge. No badge does not mean "made by a person": most content from current AI models is not detected.
