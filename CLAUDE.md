@@ -94,7 +94,7 @@ Not yet covered by committed tests (approach that worked earlier):
 - Candidates checked and rejected for on-device use: Smaug-AI-Image-Detector (439M params, no ONNX; possible as remote
   detector), OpenFake-SwinV2 (CC-BY-NC, flags text graphics), DeMamba / ResNet50 video detectors (weak or tiny evaluations).
 - Remote detectors are tested only against a local Node test server, not against a real classifier server.
-- AMO: the add-on passed Mozilla's review (Dec 2026); ask Dirk which version number was approved.
+- AMO: 0.12.2 passed Mozilla's review (Dec 2026); 0.12.10 was approved and published too (Dirk, Dec 2026).
   Listing text and reviewer notes stay out of the repo (Dirk's decision, v0.12.1); give such material to him directly.
   The release workflow is the exception: Dirk added it himself. AMO licence: custom "GPL-3.0-or-later"
   (AMO only predefines GPL-3.0-only). If sync comes back, it needs `browsingActivity`/`websiteContent` consent too.
@@ -136,7 +136,8 @@ Automated by `.github/workflows/release-amo.yml` (Dirk's file; changed at his re
    submission creates the tag (on the checked commit) and the GitHub release with the unsigned package and the source zip.
    An existing release for the tag is kept; only the files are uploaded (`gh release upload --clobber`).
 - v0.12.10 (Dec 2026): Dirk created tag + release by hand; AMO submission succeeded (AMO version 6890846), the old last step
-  failed on "release already exists", so that release has no files. Never re-run a release job after a successful submission.
+  failed on "release already exists". Claude built both files from the tag; Dirk uploaded them by hand (the cloud proxy
+  refuses binary uploads to GitHub, HTTP 415). AMO approved 0.12.10. Never re-run a release job after a successful submission.
 - Tags created by the workflow with `GITHUB_TOKEN` do not trigger the workflow again (GitHub rule), so there is no second run.
 - Claude cannot push tags from its cloud session (proxy 403); Dirk starts releases.
 - Secrets (repo settings, set by Dirk): `AMO_JWT_ISSUER`, `AMO_JWT_SECRET` (AMO API key page). Never put them in files.
