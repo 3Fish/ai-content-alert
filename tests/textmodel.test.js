@@ -47,3 +47,12 @@ test("the cache tag changes with joinLines, so old results are not reused", () =
   assert.equal(ctx.modelTag("text:a"), "a-j-none");
   assert.equal(ctx.modelTag("text:b"), "b-none");
 });
+
+test("defaults keep the measured joinLines choice: on for German, off for English (tools/text-eval, Dec 2026)", () => {
+  const { ctx } = load([]);
+  const d = vm.runInContext("AISCAN_DEFAULTS.textModels", ctx);
+  // German: without joinLines every human text with a paragraph break was flagged (150/150).
+  assert.equal(d.find(e => e.id === "de-mmbert").joinLines, true);
+  // English: no line-break bias; breaks lower scores slightly.
+  assert.equal(d.find(e => e.id === "en-fakespot").joinLines, false);
+});

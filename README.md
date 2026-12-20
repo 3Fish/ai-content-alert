@@ -7,7 +7,7 @@ The letter tells you where the number comes from:
 |---|---|---|
 | `M` | Embedded provenance metadata: C2PA/IPTC `trainedAlgorithmicMedia`, SD/ComfyUI parameters, generator names; on YouTube, the site's own "Made with AI" / "Mit KI erstellt" label (90 %) | Strong when present, but most platforms strip metadata; YouTube's label depends on creators disclosing, and only English and German titles are recognised |
 | `A` | A remote detector you configured yourself (any HTTP classifier, see below) | As good as that classifier — the add-on cannot judge it |
-| `L` | On-device model: images, video frames, and text (a % only at the model's threshold — images 96 %, text 80 % — otherwise `AI ?`) | Medium. Images: catches ~3 in 4 AI images from 2025–26 generators, wrongly flags ~1 in 20 real images (own test, see below) |
+| `L` | On-device model: images, video frames, and text (a % only at the model's threshold — images 96 %, text 80 % — otherwise `AI ?`) | Images: medium; catches ~3 in 4 AI images from 2025–26 generators, wrongly flags ~1 in 20 real images (own test, see below). Text: weak; flags many human encyclopedic and academic texts (English ~1 in 5, German ~1 in 10 Wikipedia paragraphs), see below |
 | `H` (dashed, `~`) | Old style heuristic, **off by default** | Measured at chance level (AUC 0.52). Don't use it |
 | `AI ?` | No evidence | Does **not** mean human-made |
 
@@ -103,6 +103,7 @@ Limits, from the model's author:
   In the author's tests, 85 % of human texts split into paragraphs were flagged as AI (4.6 % without line breaks).
   The add-on therefore replaces all line breaks with spaces before this model scores a text (option "Replace line breaks with spaces").
   Up to v0.12.2 it did not, and short paragraphs were joined with blank lines, so earlier German results could be wrong.
+  Measured in Dec 2026: without this, all 150 human Wikipedia texts with paragraph breaks were flagged; with it, 7 (`tools/text-eval`).
 - **Scope:** trained on German academic texts from four LLMs. It misses many texts from newer models, and on non-academic texts it flags human writing more often than in its own domain.
   Its score is a hint, not proof.
 
@@ -129,8 +130,16 @@ Limits, from the model's author:
 ## On-device text model
 - English model: Fakespot `roberta-base-ai-text-detection-v1` (Apache-2.0), int8 ONNX conversion `hbhanushali/fakespot-ai-detector-onnx`.
 - Tokenizer code: `@huggingface/tokenizers` (Apache-2.0), bundled as `lib/tokenizers.min.js`. Tokenizer files are downloaded with each model. Its output matched transformers.js on 137 of 137 test texts.
-- German model results: see the model card in the German model folder (1 of 60 human news texts flagged, 4 of 13 current-model texts caught).
-- Our test set: 60 human and 60 ChatGPT answers from HC3, 11 answers by a current model, 6 human chat messages. Scores were computed with the WASM runtime Firefox uses:
+- **Re-measured in Dec 2026** (`tools/text-eval`, the add-on's own code, threshold 80). The earlier numbers below were too optimistic:
+  | | English (Fakespot) | German (mmBERT) |
+  |---|---|---|
+  | Human Wikipedia paragraphs flagged | 19–32 % (pre-2022) | 5–11 % (2023 dump) |
+  | Other human text flagged | papers by non-native authors 16–21 %, literature 3–6 % | news 1 % |
+  | AI texts caught | GPT-4.1, gpt-oss, Claude Haiku 4.5: all; Claude Opus 5: ~half; Qwen 3.8: 3–7 of 8 | ChatGPT-5/DeepSeek (unverified): 3 %; Claude: 1 of 14 |
+
+  On encyclopedic or academic text an `L` text badge is often wrong; for German it is no evidence of AI at all on these sets.
+  Details, data and limits: `tools/text-eval/README.md`.
+- Earlier test (before Dec 2026): 60 human and 60 ChatGPT answers from HC3, 11 answers by a current model, 6 human chat messages. Scores were computed with the WASM runtime Firefox uses:
 
 | | flagged at ≥ 80 % |
 |---|---|
@@ -138,7 +147,7 @@ Limits, from the model's author:
 | ChatGPT (2022) | 59 / 59 |
 | current model | 0 / 9 |
 
-  It is a precise but blind detector for current models: a flag means something, no flag means nothing. The threshold was chosen on this same small set, so real-world false alarms will be somewhat higher.
+  That set made the model look precise; the Dec 2026 measurement shows it is not on encyclopedic and academic writing.
 - Other local models tested and rejected: tmr-ai-text-detector and e5-small-lora flagged most human texts; ModernBERT-ai-detector flagged 3 of 6 chat messages; chatgpt-detector-roberta was trained on HC3, so its results are not comparable.
 
 ## Cache
