@@ -141,6 +141,9 @@ test("YouTube: 'Mit KI erstellt' gives an M badge; auto-dubbing, a stale descrip
   w.history.pushState({}, "", "/watch?v=def");
   await later(1500);
   assert.equal(badge().textContent, "AI ▶", "the old video's label must not stay");
+  badge().click();
+  const card = doc.querySelector("aiscan-card").shadowRoot;
+  assert.doesNotMatch(card.textContent, /Mit KI erstellt/, "the card does not explain the previous video");
   await later(4000);
   assert.equal(badge().textContent, "AI ▶", "stale description (video-id still abc) is ignored");
 

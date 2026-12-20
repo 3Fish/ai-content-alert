@@ -207,7 +207,24 @@
     b.dataset.level = "pending";
     b.textContent = "AI …";
     b.title = "Analysing…";
+    // A button: click or Enter/Space opens the explanation card. Inside a link, the link is not followed.
+    b.setAttribute("role", "button");
+    b.setAttribute("tabindex", "0");
+    b.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); explain(b); });
+    b.addEventListener("keydown", e => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault(); e.stopPropagation(); explain(b);
+    });
     return b;
+  }
+
+  /** Opens the card for a page badge; a result that is still coming fills it in when it arrives. */
+  function explain(b) {
+    const c = openCard(b.__kind === "image" ? "Image" : b.__kind === "video" ? "Video" : "Text", b.getBoundingClientRect());
+    if (b.__res) return c.show(b.__res);
+    if (b.dataset.level !== "pending") // e.g. "AI ▶": a video that must be played first
+      return c.show({ score: null, source: "none", unchecked: true, detail: b.title || "" });
+    b.__onResult = res => c.show(res);
   }
 
   const LETTER = { meta: "M", api: "A", local: "L", heuristic: "H", error: "!" };
@@ -239,6 +256,8 @@
     if (S.settings.findingsOnly && !isFinding(res)) { b.__hide && b.__hide(); }
     else if (b.__show) b.__show();
     fillBadge(b, res);
+    b.__res = res;
+    if (b.__onResult) b.__onResult(res);
   }
 
   /** Badge text, colour and tooltip for a result (page badges and the result card). */
@@ -290,6 +309,7 @@
       return;
     }
     const b = makeBadge();
+    b.__kind = info.kind;
     // Badges are attached lazily: in "findings only" mode a badge appears only once something is found.
     if (info.kind === "text") {
       b.__show = () => { if (!b.isConnected) info.anchor.insertBefore(b, info.anchor.firstChild); };
@@ -422,6 +442,7 @@
       if (location.href !== page) {
         page = location.href; since = Date.now(); found = false; b.__pinned = false;
         b.dataset.level = "pending"; b.textContent = "AI …"; b.title = "Analysing…";
+        b.__res = null; // the card must not explain the previous video's result
         if (S.settings.findingsOnly) b.__hide && b.__hide();
         analyzeVideoContent(v, b).catch(e => render(b, { score: null, source: "error", detail: String(e && e.message || e) }));
         askData();
@@ -502,6 +523,8 @@
     button.close:focus-visible { outline: 2px solid #1a73e8; }
     .headline { font-weight: 600; margin: 4px 0; }
     .detail { white-space: pre-wrap; color: #333; }
+    .meaning { margin-top: 8px; padding-top: 6px; border-top: 1px solid #ddd; color: #555; font-size: 12px; }
+    .meaning p { margin: 0 0 4px; }
     aiscan-badge { display: inline-flex; align-items: center; gap: 3px; font: 600 11px/16px system-ui, sans-serif;
       padding: 0 6px; height: 18px; border-radius: 9px; color: #fff; background: #455a64; white-space: nowrap; }
     aiscan-badge small { font: 700 9px/1 system-ui, sans-serif; opacity: .75; }
@@ -513,6 +536,7 @@
     aiscan-badge[data-level="error"] { background: #6d4c41; }
     @media (prefers-color-scheme: dark) {
       .card { color: #eee; background: #2b2a33; border-color: #555; } .detail { color: #ddd; } button.close { color: #ccc; }
+      .meaning { color: #bbb; border-color: #555; }
     }`;
   let card = null;
 
@@ -520,8 +544,11 @@
     if (card) card.host.remove();
     card = null;
     document.removeEventListener("keydown", onCardKey, true);
+    document.removeEventListener("mousedown", onOutside, true);
   }
   function onCardKey(e) { if (e.key === "Escape") closeCard(); }
+  // Events from inside the shadow root are retargeted to the host element.
+  function onOutside(e) { if (card && e.target !== card.host) closeCard(); }
 
   /** Shows a card next to rect (or in the top right corner); returns { show(result) }. Replaces an open card. */
   function openCard(what, rect) {
@@ -553,7 +580,9 @@
     line.textContent = "Checking…";
     const detail = document.createElement("div");
     detail.className = "detail";
-    box.append(head, line, detail);
+    const meaning = document.createElement("div");
+    meaning.className = "meaning";
+    box.append(head, line, detail, meaning);
     root.append(style, box);
     const w = Math.min(380, window.innerWidth - 16);
     const left = rect ? Math.min(Math.max(8, rect.left), window.innerWidth - w - 8) : window.innerWidth - w - 16;
@@ -562,6 +591,7 @@
     host.style.setProperty("top", Math.max(8, top) + "px", "important");
     document.documentElement.appendChild(host);
     document.addEventListener("keydown", onCardKey, true);
+    document.addEventListener("mousedown", onOutside, true);
     const c = {
       host,
       show(res) {
@@ -571,10 +601,32 @@
         b.removeAttribute("title");
         line.textContent = headline(res);
         detail.textContent = res.detail || "";
+        meaning.textContent = "";
+        for (const t of meaningOf(res)) { const el = document.createElement("p"); el.textContent = t; meaning.append(el); }
       }
     };
     card = c;
     return c;
+  }
+
+  /** What the badge means, for the card: its letter, its state, and the limits that apply. */
+  const LETTER_MEANING = {
+    meta: "M = the file's own metadata or the site's label. The add-on reports what the label says; it did not judge the content.",
+    local: "L = on-device model. For images it flags about 1 in 20 real images in our test. For text it is weak: it also flags " +
+      "many texts written by humans, especially encyclopedic and academic writing.",
+    api: "A = a remote detector you set up yourself. The add-on cannot judge how good it is.",
+    heuristic: "H = a rough style guess, measured at chance level.",
+    error: "! = the check failed."
+  };
+  function meaningOf(res) {
+    const out = [];
+    if (LETTER_MEANING[res.source]) out.push(LETTER_MEANING[res.source]);
+    if (res.source === "error") { /* nothing more to say */ }
+    else if (res.score == null && res.unchecked) out.push("AI – = not checked (no detector for this, or it could not be read).");
+    else if (res.score == null) out.push("AI ? = checked, no evidence either way. It does not mean a person made it.");
+    else out.push("The % is the source's score, not proof.");
+    out.push("No badge ever says “made by a person”: most content from current AI models is not detected.");
+    return out;
   }
 
   /* ---------- right-click checks ---------- */

@@ -13,7 +13,7 @@ aiscan-badge {
   background: #455a64 !important;
   vertical-align: middle !important;
   white-space: nowrap !important;
-  cursor: help !important;
+  cursor: pointer !important;
   user-select: none !important;
   pointer-events: auto !important;
   box-shadow: 0 1px 3px rgba(0, 0, 0, .35) !important;
@@ -21,6 +21,7 @@ aiscan-badge {
   letter-spacing: 0 !important;
   float: none !important;
 }
+aiscan-badge:focus-visible { outline: 2px solid #1a73e8 !important; outline-offset: 1px !important; }
 aiscan-badge small {
   all: initial;
   font: 700 9px/1 system-ui, sans-serif !important;
