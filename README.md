@@ -16,6 +16,13 @@ Hover over a badge for the details.
 **Findings only (on by default since v0.13.0):** badges appear only for scores of at least 70 % (adjustable). Switch it off in the toolbar popup or the options to see every badge, including `AI ?` and `AI –`.
 Unclear and unchecked items then get no badge. No badge does not mean "made by a person": most content from current AI models is not detected.
 
+**Right-click check (since v0.14.0):** select text and choose "Check selected text for AI", or right-click an image and choose
+"Check this image for AI". A card next to it shows the badge, what it means and the details. This works on every page where
+the add-on runs, including sites you switched off and with "findings only". Selections under 150 characters are not checked;
+under 400 characters the card warns that the result is less reliable. Uses the same detectors as the badges (a remote
+detector only if you set one up and allowed sending). Not available inside frames, on Firefox's own pages, in the add-on
+store or in PDFs (the add-on cannot run there).
+
 ## Install (temporary, for testing)
 1. Open `about:debugging#/runtime/this-firefox`
 2. Click "Load Temporary Add-on…" and pick `manifest.json` (or the `.xpi`)

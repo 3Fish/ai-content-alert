@@ -19,6 +19,7 @@ test("background scripts load together and register the message listener", async
     storage: { local: { get: async k => (k && typeof k === "object" && !Array.isArray(k) ? { ...k } : {}), set: async () => {}, remove: async () => {} }, onChanged: ev() },
     runtime: { onMessage: { addListener: f => { listener = f; } }, onInstalled: ev(), getURL: p => p, getManifest: () => manifest },
     permissions: { contains: async () => false }, tabs: { onUpdated: ev(), onRemoved: ev() },
+    menus: { create() {}, removeAll: async () => {}, onClicked: ev() },
     i18n: { detectLanguage: async () => ({ languages: [] }) }
   };
   const ctx = vm.createContext({
