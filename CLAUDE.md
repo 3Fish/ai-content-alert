@@ -137,6 +137,12 @@ Not yet covered by committed tests (approach that worked earlier):
   background.js did not load, every badge showed `AI ? !` "Receiving end does not exist" (Dirk, Dec 2026). Fixed in v0.12.10 (Dirk: "looks good" in Firefox; not confirmed which source the YouTube label came from);
   `tests/scripts.test.js` now catches such collisions. Never give a top-level name in one background script that another uses.
 - Extend `tests/` to the model code (real ONNX inference) and the content script.
+- Dec 2026 feature round (Dirk's order 5, 6, 1, 3, 4, 2): v0.13.0 findings only default, text re-measure, v0.14.0 right-click
+  check, v0.15.0 C2PA verification, v0.16.0 explanation card are merged to main, **untested in Firefox** (Dirk tests all at once;
+  not submitted to AMO). Feature 2 (AI labels of Instagram/Facebook/TikTok/Pinterest) waits for saved sample pages from Dirk
+  (labelled + unlabelled post per platform); the cloud cannot reach those sites, and selectors must not be guessed.
+  Firefox-specific risks to check: `menus` permission prompt on update, `menus.getTargetElement`, WebCrypto RSA-PSS /
+  Ed25519 / P-521 in NSS (only Node and Chromium tested).
 
 ## Releasing to AMO
 Automated by `.github/workflows/release-amo.yml` (Dirk's file; changed at his request in Dec 2026: start by hand, the workflow sets the tag).
