@@ -5,7 +5,7 @@ The letter tells you where the number comes from:
 
 | Badge | Source | How much to trust it |
 |---|---|---|
-| `M` | Embedded provenance metadata: C2PA/IPTC `trainedAlgorithmicMedia`, SD/ComfyUI parameters, generator names; on YouTube, the site's own "Made with AI" / "Mit KI erstellt" label (90 %) | Strong when present, but most platforms strip metadata; YouTube's label depends on creators disclosing, and only English and German titles are recognised |
+| `M` | Embedded provenance metadata: Content Credentials (C2PA, signature checked), IPTC `trainedAlgorithmicMedia`, SD/ComfyUI parameters, generator names; on YouTube, the site's own "Made with AI" / "Mit KI erstellt" label (90 %) | Strong when present, but most platforms strip metadata. 99 % only for verified Content Credentials (see below); unsigned or unverifiable labels are claims (90 %, edited 80 %). YouTube's label depends on creators disclosing, and only English and German titles are recognised |
 | `A` | A remote detector you configured yourself (any HTTP classifier, see below) | As good as that classifier — the add-on cannot judge it |
 | `L` | On-device model: images, video frames, and text (a % only at the model's threshold — images 96 %, text 80 % — otherwise `AI ?`) | Images: medium; catches ~3 in 4 AI images from 2025–26 generators, wrongly flags ~1 in 20 real images (own test, see below). Text: weak; flags many human encyclopedic and academic texts (English ~1 in 5, German ~1 in 10 Wikipedia paragraphs), see below |
 | `H` (dashed, `~`) | Old style heuristic, **off by default** | Measured at chance level (AUC 0.52). Don't use it |
@@ -22,6 +22,19 @@ the add-on runs, including sites you switched off and with "findings only". Sele
 under 400 characters the card warns that the result is less reliable. Uses the same detectors as the badges (a remote
 detector only if you set one up and allowed sending). Not available inside frames, on Firefox's own pages, in the add-on
 store or in PDFs (the add-on cannot run there).
+
+**Content Credentials (since v0.15.0):** the add-on checks C2PA credentials in JPEG, PNG, WebP and MP4/MOV files itself
+(`c2pa.js`, no server involved): the signature over the claim, the hash of every assertion (so the AI label is covered),
+the binding to the picture (`c2pa.hash.data`: credentials copied into another picture fail), and the signer's certificate
+chain against the C2PA Trust List (bundled, `c2pa-trust.js`).
+| Credentials | Badge |
+|---|---|
+| intact, signer on the C2PA Trust List, picture unchanged since signing | `AI 99% M` (generated) / `AI 90% M` (edited) |
+| intact, but signer not on the list, or binding not checkable (videos, files over 8 MB) | `AI 90% M` / `AI 80% M`, the tooltip calls it the signer's claim |
+| signature broken, assertions changed, or picture changed after signing | label ignored; the image is checked like one without credentials, the tooltip says why |
+Not checked: time-stamps, revocation (OCSP), certificate profile. Many files signed before the C2PA Conformance Program
+(e.g. Adobe's older certificates) chain to CAs that are not on today's list, so they count as claims. The bundled trust list
+must be updated by hand (`tools/c2pa-trust/build.mjs`); the list says when its next version is due.
 
 ## Install (temporary, for testing)
 1. Open `about:debugging#/runtime/this-firefox`
