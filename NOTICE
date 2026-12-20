@@ -11,7 +11,11 @@ General Public License for more details.
 You should have received a copy of the GNU General Public License along with this program (LICENSE).
 If not, see <https://www.gnu.org/licenses/>.
 
-Third-party parts keep their own licences (both are compatible with GPL-3.0):
+Third-party parts keep their own licences (compatible with GPL-3.0):
 - ort/                     ONNX Runtime Web 1.31.1, MIT (ort/LICENSE)
 - lib/tokenizers.min.js    @huggingface/tokenizers 0.2.0, Apache-2.0 (lib/tokenizers.LICENSE)
+- c2pa-trust.js            C2PA Trust List (certificates of the C2PA Conformance Program), CC-BY-4.0,
+                           Coalition for Content Provenance and Authenticity (github.com/c2pa-org/conformance-public)
+- tests/fixtures/c2pa/     test files and test certificates from the C2PA reference implementation c2pa-rs
+                           (github.com/contentauth/c2pa-rs), MIT or Apache-2.0, (C) Adobe; not part of the add-on package
 Models downloaded at run time are not part of this program; each has the licence stated in its Hugging Face repository.

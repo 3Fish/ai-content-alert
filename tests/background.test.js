@@ -6,6 +6,7 @@ const { test, before, after } = require("node:test");
 const assert = require("node:assert");
 const vm = require("vm"), fs = require("fs"), path = require("path");
 const { ROOT, startServer } = require("./helpers");
+const { signedJpeg, FIX } = require("./c2pa-builder");
 
 /* ---------- MP4 files built like the C2PA specification (A.5) describes ---------- */
 const u32 = n => { const b = Buffer.alloc(4); b.writeUInt32BE(n); return b; };
@@ -47,6 +48,10 @@ function serveVideo(req, res) {
 }
 
 let srv, mode = "ok", calls = 0, store, send, ctx, onMessage;
+// Files with Content Credentials signed by the C2PA test signer; in these tests its root is the only trust anchor.
+const C2PA_FILES = {};
+const TEST_ROOTS = [...fs.readFileSync(path.join(FIX, "test_cert_root_bundle.pem"), "utf8")
+  .matchAll(/-----BEGIN CERTIFICATE-----([\s\S]*?)-----END CERTIFICATE-----/g)].map(m => m[1].replace(/\s+/g, ""));
 const menuItems = [], tabMessages = [];
 let onMenuClick = null;
 let consent = ["websiteContent", "browsingActivity"]; // granted data collection permissions
@@ -55,6 +60,12 @@ const FP_OLD = "a".repeat(32), FP_KEEP = "b".repeat(32), FP_SHARED = "c".repeat(
 before(async () => {
   srv = await startServer((req, body, res, sendJson) => {
     if (req.url.startsWith("/vid/")) return serveVideo(req, res);
+    if (req.url.startsWith("/c2pa/")) { // Content Credentials test files
+      const name = req.url.slice(6);
+      const body = C2PA_FILES[name] || fs.readFileSync(path.join(FIX, name));
+      res.writeHead(200, { "content-type": "image/jpeg" });
+      return res.end(body);
+    }
     if (req.url.startsWith("/img")) {
       res.writeHead(200, { "content-type": "image/jpeg" });
       return res.end(Buffer.concat([Buffer.from([255, 216, 255]), Buffer.from(req.url)])); // distinct bytes per URL
@@ -103,7 +114,8 @@ before(async () => {
   };
   ctx = vm.createContext({
     browser, console, fetch, Headers, FormData, Blob, URL, URLSearchParams, TextEncoder, TextDecoder, AbortController,
-    crypto: globalThis.crypto, indexedDB, IDBKeyRange, setTimeout, clearTimeout, setInterval: () => 0, btoa, Promise,
+    crypto: globalThis.crypto, indexedDB, IDBKeyRange, setTimeout, clearTimeout, setInterval: () => 0, btoa, atob, Promise,
+    C2PA_TRUST_ANCHORS: TEST_ROOTS,
     // model stubs
     initModelStates: async () => {}, dropStaleImageModel: async () => {}, startModelUpdateTimer() {}, resetModel() {}, onTextModelsChanged() {}, removeCachedVersion: async () => {},
     modelTag: k => "m-" + k.replace(":", "-"),
@@ -123,7 +135,7 @@ before(async () => {
   await seed.flush();
   await seed.saveMeta();
   seed.db.close();
-  for (const f of ["remote.js", "background.js"]) load(f);
+  for (const f of ["c2pa.js", "remote.js", "background.js"]) load(f);
   onMessage = onMsg;
   send = m => onMsg(m, { tab: { id: 1, url: "https://ex.org/p" } });
   await send({ type: "getSettings" });
@@ -312,11 +324,11 @@ test("blob: images: bytes from the page are checked and cached", async () => {
 test("video files: Content Credentials are read where the C2PA specification puts them", async () => {
   const meta = async path => vm.runInContext("videoMeta", ctx)(srv.base + "/vid/" + path);
   let r = await meta("ai.mp4");
-  assert.equal(r.score, 99); assert.equal(r.source, "meta");
-  assert.match(r.detail, /Content Credentials \(C2PA\); their signature was not verified/);
+  assert.equal(r.score, 90, "a store that cannot be read: its label is an unsigned claim"); assert.equal(r.source, "meta");
+  assert.match(r.detail, /could not be read/);
   const before = videoRequests;
   r = await meta("update.mp4");
-  assert.equal(r.score, 99, "update manifest at the end of the file");
+  assert.equal(r.score, 90, "update manifest at the end of the file");
   assert(videoRequests - before <= 6, "jumps from box to box instead of downloading the file: " + (videoRequests - before));
   r = await meta("words.mp4");
   assert.equal(r.score, null, "AI words inside the picture data are not a label");
@@ -325,12 +337,12 @@ test("video files: Content Credentials are read where the C2PA specification put
   assert.equal(r.score, null);
   assert.match(r.detail, /has Content Credentials \(C2PA\), but they do not say/);
   r = await meta("ai.mp4/norange");
-  assert.equal(r.score, 99, "server without partial downloads: the box before moov is still read");
+  assert.equal(r.score, 90, "server without partial downloads: the box before moov is still read");
   r = await meta("update-big.mp4/norange");
   assert.equal(r.score, null);
   assert.match(r.detail, /end of the file could not be checked/, "server without partial downloads, large file");
   r = await meta("none.mp4/link");
-  assert.equal(r.score, 99, "Link header rel=c2pa-manifest");
+  assert.equal(r.score, 90, "Link header rel=c2pa-manifest");
   assert.match(r.detail, /linked by the server/);
   r = await meta("clip.webm");
   assert.match(r.detail, /define no place for labels in WebM/);
@@ -349,4 +361,63 @@ test("right-click menu: 'check selected text' and 'check this image' go to the p
     { tabId: 7, msg: { type: "manualCheck", what: "text", text: "some text" }, opts: { frameId: 0 } },
     { tabId: 7, msg: { type: "manualCheck", what: "image", url: "https://ex.org/a.jpg", targetElementId: 42 }, opts: { frameId: 3 } }
   ]);
+});
+
+/* ---------- Content Credentials: verified, claimed, broken ---------- */
+const imageAt = name => send({ type: "analyzeImage", url: srv.base + "/c2pa/" + name });
+
+test("C2PA: AI label signed by a trusted signer, picture unchanged -> 99 % M, verified", async () => {
+  C2PA_FILES["gen.jpg"] = signedJpeg();
+  const r = await imageAt("gen.jpg");
+  assert.equal(r.score, 99); assert.equal(r.source, "meta");
+  assert.match(r.detail, /say: generated by AI/);
+  assert.match(r.detail, /Verified: signed by C2PA Test Signing Cert/);
+  assert.match(r.detail, /C2PA Trust List/);
+  C2PA_FILES["edit.jpg"] = signedJpeg({ source: "compositeWithTrainedAlgorithmicMedia" });
+  assert.equal((await imageAt("edit.jpg")).score, 90);
+});
+
+test("C2PA: valid signature from a signer not on the trust list -> claim, 80 % for 'edited' (real Adobe file)", async () => {
+  const r = await imageAt("ocsp.jpg");
+  assert.equal(r.score, 80); assert.equal(r.source, "meta");
+  assert.match(r.detail, /say: edited with AI/);
+  assert.match(r.detail, /Signed by Adobe Inc\./);
+  assert.match(r.detail, /not on the C2PA Trust List/);
+  assert.match(r.detail, /claim/);
+});
+
+test("C2PA: credentials copied onto another picture -> label ignored, image model decides, note says why", async t => {
+  vm.runInContext("settings.localImageModel = true; __saved = settings.remoteDetectors; settings.remoteDetectors = []", ctx);
+  t.after(() => vm.runInContext("settings.remoteDetectors = __saved", ctx));
+  const f = Buffer.from(signedJpeg());
+  f[f.length - 100] ^= 0xFF;
+  C2PA_FILES["moved.jpg"] = f;
+  const r = await imageAt("moved.jpg");
+  assert.equal(r.source, "local");
+  assert.equal(r.score, 12);
+  assert.match(r.detail, /fail the check/);
+  assert.match(r.detail, /ignored/);
+});
+
+test("C2PA: credentials without an AI label are mentioned with their signer", async t => {
+  vm.runInContext("settings.localImageModel = true; __saved2 = settings.remoteDetectors; settings.remoteDetectors = []", ctx);
+  t.after(() => vm.runInContext("settings.remoteDetectors = __saved2", ctx));
+  C2PA_FILES["plain.jpg"] = signedJpeg({ source: null });
+  const r = await imageAt("plain.jpg");
+  assert.equal(r.source, "local");
+  assert.match(r.detail, /Has Content Credentials \(signed by C2PA Test Signing Cert/);
+});
+
+test("unsigned labels (XMP / IPTC text, generator names) are claims: 90 %, 'not signed'", async () => {
+  const bytes = new TextEncoder().encode("\xff\xd8 <x:xmpmeta> Iptc4xmpExt:DigitalSourceType=http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia </x:xmpmeta>");
+  const r = await send({ type: "analyzeImageBytes", url: "blob:https://x/unsigned", bytes: bytes.buffer });
+  assert.equal(r.score, 90);
+  assert.match(r.detail, /not signed/);
+});
+
+test("video: test-signed MP4 credentials without an AI label", async () => {
+  const meta = vm.runInContext("videoMeta", ctx);
+  const r = await meta(srv.base + "/c2pa/video1.mp4");
+  assert.equal(r.score, null);
+  assert.match(r.detail, /has Content Credentials \(C2PA\), but they do not say/);
 });
